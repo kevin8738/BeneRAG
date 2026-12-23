@@ -33,13 +33,15 @@ def frame_outcomes(path: str | Path) -> dict[str, SplitOutcomes]:
 
 def read_gold(corpus_path: str | Path) -> dict[str, object]:
     """``qid -> gold_answers`` cell of the base corpus (default missing-value parsing, as at generation time)."""
-    corpus = pd.read_csv(corpus_path, usecols=["qid", "gold_answers"])
+    corpus = pd.read_csv(corpus_path, usecols=pd.Index(["qid", "gold_answers"]))
     return dict(zip(corpus["qid"].astype(str), corpus["gold_answers"], strict=True))
 
 
 def read_pool_source(path: str | Path, split_path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Test questions in table order and the full document table of the pool-context builders."""
-    corpus = pd.read_csv(path, keep_default_na=False, usecols=["qid", "dataset", "question", "source_document"])
+    corpus = pd.read_csv(
+        path, keep_default_na=False, usecols=pd.Index(["qid", "dataset", "question", "source_document"])
+    )
     corpus["qid"] = corpus["qid"].astype(str)
     split = read_split(split_path)
     test = corpus[corpus["qid"].map(split) == "test"].reset_index(drop=True)

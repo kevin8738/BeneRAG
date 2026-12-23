@@ -116,7 +116,7 @@ def main() -> None:
     test = read_table(args.frame, columns=["qid", "split", "dataset", "rag_f1"])
     test = test[test["split"].eq("test")].reset_index(drop=True)
     corpus = (
-        pd.read_csv(args.merged, keep_default_na=False, usecols=["qid", "question", "gold_answers"], dtype={"qid": str})
+        read_table(args.merged, columns=["qid", "question", "gold_answers"], keep_default_na=False)
         .drop_duplicates("qid")
         .set_index("qid")
     )

@@ -12,10 +12,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import NotRequired, TypedDict
 
 import pandas as pd
 
 from benerag.protocols.evaluation import (
+    Differences,
+    OperatingPoint,
+    PolicyRow,
     RouterSet,
     SplitOutcomes,
     budget_differences,
@@ -75,7 +79,19 @@ ADAPTATION_CONFIGS: dict[str, AdaptationConfig] = {
 }
 
 
-def evaluate_adaptation(frame: pd.DataFrame, routers: RouterSet, config: AdaptationConfig) -> dict[str, object]:
+class AdaptationResult(TypedDict):
+    n_val: int
+    n_test: int
+    rows: list[PolicyRow]
+    budgets: dict[str, dict[str, float]]
+    pairs: Differences
+    budget_differences: Differences
+    operating_points: dict[str, OperatingPoint]
+    protocol: NotRequired[str]
+    canonical_taus: NotRequired[dict[str, float]]
+
+
+def evaluate_adaptation(frame: pd.DataFrame, routers: RouterSet, config: AdaptationConfig) -> AdaptationResult:
     """All rows, budgets, comparisons and operating-point intervals of one protocol frame."""
     parts = split_frame(frame)
     val, test = SplitOutcomes.from_frame(parts["val"]), SplitOutcomes.from_frame(parts["test"])

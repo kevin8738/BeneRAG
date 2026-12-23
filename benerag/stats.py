@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -123,13 +124,20 @@ def percentile_ci(replicates: ArrayLike, percentiles: Sequence[float] = CI_PERCE
     return [float(low), float(high)]
 
 
+class BootstrapCI(TypedDict):
+    """Mean paired difference and endpoints of its bootstrap confidence interval."""
+
+    mean: float
+    ci95: list[float]
+
+
 def paired_bootstrap_ci(
     diffs: Mapping[str, ArrayLike],
     n_boot: int = BOOTSTRAP_REPLICATES,
     seed: int = BOOTSTRAP_SEED,
     chunk: int = BOOTSTRAP_CHUNK,
     reducer: str = "gather",
-) -> dict[str, dict[str, object]]:
+) -> dict[str, BootstrapCI]:
     """Paired question bootstrap of Appendix A.3: mean and 95% percentile CI of each per-question difference, with
     shared replicates across differences.
 

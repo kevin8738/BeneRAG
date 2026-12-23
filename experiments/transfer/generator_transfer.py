@@ -25,7 +25,7 @@ from benerag.paths import canonical_frame_path, canonical_split_path, run_stem, 
 from benerag.policy import source_threshold
 from benerag.transfer.report import half_up, num, signed, table, with_ci
 from benerag.transfer.scoring import TARGET_ROUTERS, read_score_column
-from benerag.transfer.study import Instance, comparison_key, generator_transfer_study
+from benerag.transfer.study import Instance, TransferStudy, comparison_key, generator_transfer_study
 from benerag.transfer.targets import LABELS, SOURCE, TARGETS, canonical_qids
 
 RULES = ("frozen", "U_call", "F1 preservation")
@@ -68,7 +68,7 @@ def load_instances(args: argparse.Namespace, qids: list[str]) -> tuple[Instance,
     return source, targets
 
 
-def report(res: dict) -> list[str]:
+def report(res: TransferStudy) -> list[str]:
     """Markdown summary of the printed quantities."""
     names, targets = res["instances"], res["instances"][1:]
     lines = [

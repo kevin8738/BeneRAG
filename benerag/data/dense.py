@@ -33,7 +33,7 @@ def pool_record(qid: str, pool: Sequence[str], n_own: int) -> dict:
     return {"qid": qid, "pool": list(pool), "n_own": n_own, "pool_sha256": pool_sha256(pool)}
 
 
-def dense_ranking(similarities: Sequence[float]) -> list[int]:
+def dense_ranking(similarities: Sequence[float] | np.ndarray) -> list[int]:
     """Pool indices by descending similarity; ties keep ascending pool order."""
     return np.argsort(-np.asarray(similarities), kind="stable").tolist()
 

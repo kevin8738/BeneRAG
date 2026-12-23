@@ -89,6 +89,8 @@ def load_system(args: argparse.Namespace, methods: list[str]) -> ExecutionSystem
     tokenizer = AutoTokenizer.from_pretrained(
         generator.GENERATOR_NAME, revision=generator.GENERATOR_REVISION, use_fast=True
     )
+    if tokenizer is None:
+        raise SystemExit(f"Could not load tokenizer for {generator.GENERATOR_NAME}")
     if tokenizer.pad_token != generator.PAD_TOKEN:
         raise SystemExit(f"unexpected pad token {tokenizer.pad_token!r}")
     tokenizer.padding_side = "left"

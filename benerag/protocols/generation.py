@@ -22,6 +22,7 @@ import os
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
 
 import pandas as pd
 
@@ -31,31 +32,55 @@ from benerag.generation.settings import GENERATORS, RAG_DECODING, SEED_BASE, SOU
 from benerag.io import iter_jsonl, read_json, sha256_file, write_json
 from benerag.protocols.inputs import CHUNK_ROWS, chunk_rows, n_chunks
 
+if TYPE_CHECKING:
+    import torch
+    from transformers import BatchEncoding
+
+    from benerag.generation.prompts import Messages
+
+
+class Tokenizer(Protocol):
+    pad_token_id: int
+    padding_side: str
+
+    def apply_chat_template(self, messages: Messages, /, **kwargs: object) -> str: ...
+    def convert_tokens_to_ids(self, token: str, /) -> int: ...
+    def __call__(self, prompts: list[str], /, *, return_tensors: str, padding: bool) -> BatchEncoding: ...
+    def batch_decode(self, tokens: torch.Tensor, /, *, skip_special_tokens: bool) -> list[str]: ...
+
+
+class Generator(Protocol):
+    @property
+    def device(self) -> str | torch.device: ...
+
+    def generate(self, **kwargs: object) -> torch.Tensor: ...
+
+
 SOURCE = GENERATORS[SOURCE_GENERATOR]
 MODEL_NAME, MODEL_REVISION = SOURCE.model, SOURCE.revision
 CHAT_TEMPLATE_KWARGS = SOURCE.chat_template_kwargs
-EOS_TOKENS = SOURCE.eos_tokens
-if EOS_TOKENS is None:
+if SOURCE.eos_tokens is None:
     raise ValueError("The source protocol requires explicit end-of-turn tokens.")
+EOS_TOKENS = SOURCE.eos_tokens
 
 
-def build_prompt(tokenizer: object, question: str, context: str) -> str:
+def build_prompt(tokenizer: Tokenizer, question: str, context: str) -> str:
     """Chat-templated prompt text (generation prompt appended, thinking disabled)."""
     return render_chat_prompt(tokenizer, *job_prompt("rag", question, context), CHAT_TEMPLATE_KWARGS)
 
 
-def decoding_kwargs(tokenizer: object) -> tuple[list[int], dict[str, object]]:
+def decoding_kwargs(tokenizer: Tokenizer) -> tuple[list[int], dict[str, object]]:
     """Stop-token ids and the ``generate`` keyword arguments (greedy)."""
     eos_ids = [tokenizer.convert_tokens_to_ids(t) for t in EOS_TOKENS]
     return eos_ids, {**RAG_DECODING.generate_kwargs(), "eos_token_id": eos_ids, "pad_token_id": tokenizer.pad_token_id}
 
 
-def load_tokenizer() -> object:
+def load_tokenizer() -> Tokenizer:
     """Generator tokenizer at the pinned Hub commit, left padding."""
     return hf.load_tokenizer(SOURCE, local_files_only=False)
 
 
-def load_model(device: str) -> object:
+def load_model(device: str) -> Generator:
     """fp16 generator in eval mode with deterministic kernels and TF32 disabled."""
     model = hf.load_model(SOURCE, device, local_files_only=False)
     hf.set_deterministic()
@@ -63,7 +88,7 @@ def load_model(device: str) -> object:
 
 
 def generate_batch(
-    tokenizer: object, model: object, prompts: Sequence[str], kwargs: dict[str, object], eos_ids: Sequence[int]
+    tokenizer: Tokenizer, model: Generator, prompts: Sequence[str], kwargs: dict[str, object], eos_ids: Sequence[int]
 ) -> tuple[list[str], list[bool]]:
     """Stripped answers of one batch and whether each one ran into the token limit."""
     import torch
@@ -158,8 +183,8 @@ def _run_chunk(
     chunk: int,
     parts_dir: Path,
     worker: str,
-    tokenizer: object,
-    model: object,
+    tokenizer: Tokenizer,
+    model: Generator,
     batch_size: int,
     settings_sha256: str,
     log: Callable[[str], None] = print,
@@ -228,8 +253,8 @@ def _run_chunk(
 def generate_protocol(
     inputs: pd.DataFrame,
     parts_dir: Path,
-    tokenizer: object,
-    model: object,
+    tokenizer: Tokenizer,
+    model: Generator,
     batch_size: int,
     worker: str = "local",
     chunks: range | None = None,
@@ -253,7 +278,7 @@ def generate_protocol(
         log(f"chunk {chunk} took {time.time() - started:.0f}s")
 
 
-def generation_settings(tokenizer: object, batch_size: int) -> dict[str, object]:
+def generation_settings(tokenizer: Tokenizer, batch_size: int) -> dict[str, object]:
     """Record of the decoding setup written next to the answers."""
     import torch
     import transformers

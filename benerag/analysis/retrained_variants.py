@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -81,7 +82,8 @@ class VariantContext:
     split_map: str | Path | None = None
 
     def splits(self, key: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-        return tuple(load_split(self.frames[key], s, split_map=self.split_map) for s in ("val", "test"))
+        path = self.frames[key]
+        return load_split(path, "val", split_map=self.split_map), load_split(path, "test", split_map=self.split_map)
 
     def row(self, variant: Variant) -> dict[str, float]:
         val, test = self.splits(variant.frame)
@@ -93,17 +95,27 @@ class VariantContext:
         )
 
 
-def input_ablation(ctx: VariantContext) -> dict[str, object]:
+VariantTable = TypedDict(
+    "VariantTable",
+    {
+        "rows": dict[str, dict[str, float]],
+        "test_labels_changeable_0.02_to_0.15": NotRequired[int],
+        "n_test": NotRequired[int],
+    },
+)
+
+
+def input_ablation(ctx: VariantContext) -> VariantTable:
     """Table 11 rows (Appendix F.1); the question-only row is also the Weighted Q-B row of Table D.1."""
     return {"rows": {v.label: ctx.row(v) for v in INPUT_ABLATION}}
 
 
-def sample_count(ctx: VariantContext) -> dict[str, object]:
+def sample_count(ctx: VariantContext) -> VariantTable:
     """Table 13 rows (Appendix G.1); their RR also feed the token accounting of Table 15."""
     return {"rows": {v.label: ctx.row(v) for v in SAMPLE_COUNT}}
 
 
-def benefit_margin(ctx: VariantContext) -> dict[str, object]:
+def benefit_margin(ctx: VariantContext) -> VariantTable:
     """Table 14 rows (Appendix G.2) and the number of test labels that the margin range can change."""
     test = ctx.splits("canonical")[1]
     margin = (test["rag_f1"] - test["llm_f1"]).to_numpy()
@@ -114,14 +126,14 @@ def benefit_margin(ctx: VariantContext) -> dict[str, object]:
     }
 
 
-def document_disjoint(ctx: VariantContext) -> dict[str, object]:
+def document_disjoint(ctx: VariantContext) -> VariantTable:
     """Appendix E.2: Always RAG and BeneRAG on the document-disjoint evaluation partition and its size."""
     test = ctx.splits("canonical")[1]
     rows = {"Always RAG": always_rag_row(test), **{v.label: ctx.row(v) for v in DOCUMENT_DISJOINT}}
     return {"rows": rows, "n_test": len(test)}
 
 
-TABLES: dict[str, Callable[[VariantContext], dict[str, object]]] = {
+TABLES: dict[str, Callable[[VariantContext], VariantTable]] = {
     "input_ablation": input_ablation,
     "sample_count": sample_count,
     "benefit_margin": benefit_margin,

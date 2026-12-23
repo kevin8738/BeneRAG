@@ -47,6 +47,8 @@ def main() -> None:
     raw_dir, out = args.raw_dir or raw_dir_of(), args.out or out_of()
     split = read_split(args.split)
     spec = GENERATORS[args.generator]
+    if spec.eos_tokens is None or spec.revision is None:
+        raise SystemExit(f"Missing EOS tokens or revision for branch generator {args.generator}")
     problems = check_generation_settings(
         raw_dir, source_settings_check(args.generator), list(spec.eos_tokens), spec.model, spec.revision
     )

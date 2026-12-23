@@ -15,7 +15,7 @@ per budget in the order 30%, 50%, 70%.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -61,7 +61,11 @@ def threshold_candidates(val_scores: ArrayLike, rule: str = "grid") -> np.ndarra
 
 
 def threshold_objective(
-    val_scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, candidates: ArrayLike, alpha: float = UTILITY_ALPHA
+    val_scores: ArrayLike,
+    llm_f1: ArrayLike,
+    rag_f1: ArrayLike,
+    candidates: Iterable[float],
+    alpha: float = UTILITY_ALPHA,
 ) -> list[float]:
     """Validation U_call = F1 - alpha * RR (Eq. (7)) of the policy score > t for every candidate t."""
     scores = np.asarray(val_scores, dtype=float)

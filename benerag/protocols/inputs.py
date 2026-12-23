@@ -28,7 +28,7 @@ def read_corpus(path: str | Path, split_path: str | Path) -> pd.DataFrame:
     Cells are read with pandas' default missing-value parsing, as the generation corpus was, so a question string
     is ``str()`` of the parsed cell.
     """
-    corpus = pd.read_csv(path, usecols=["qid", "dataset", "question", "gold_answers", "source_document"])
+    corpus = pd.read_csv(path, usecols=pd.Index(["qid", "dataset", "question", "gold_answers", "source_document"]))
     corpus["qid"] = corpus["qid"].astype(str)
     split = pd.read_csv(split_path, dtype=str)
     corpus = corpus[corpus["qid"].isin(set(split["qid"]))].reset_index(drop=True)
@@ -70,9 +70,9 @@ def shared_corpus_contexts(directory: str | Path, tokenizer: object) -> dict[str
     rows = questions.merge(retrieval[["qid", "passage_ids"]], on="qid", validate="one_to_one")
     passages = pd.read_parquet(directory / "corpus_units_passage.parquet")["text"].to_numpy()
     contexts = {}
-    for row in rows.itertuples(index=False):
-        selected = passages[list(row.passage_ids[:BUDGET_TOP_K])].tolist()
-        contexts[str(row.qid)] = budget_context(selected, tokenizer, budget)[0]
+    for qid, passage_ids in zip(rows["qid"], rows["passage_ids"], strict=True):
+        selected = passages[list(passage_ids[:BUDGET_TOP_K])].tolist()
+        contexts[str(qid)] = budget_context(selected, tokenizer, budget)[0]
     return contexts
 
 

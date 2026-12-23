@@ -13,13 +13,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TypedDict
 
 import numpy as np
 
 from benerag.policy import BUDGETS
-from benerag.stats import paired_bootstrap_ci
+from benerag.stats import BootstrapCI, paired_bootstrap_ci
 from benerag.transfer.budgets import budget_differences, ci_counts
-from benerag.transfer.frozen import frozen_operating_point, oracle_headroom
+from benerag.transfer.frozen import FrozenPoint, frozen_operating_point, oracle_headroom
 from benerag.transfer.recalibration import (
     N_CALIBRATION,
     N_SPLITS,
@@ -48,7 +49,20 @@ def comparison_key(other: str) -> str:
     return f"{ROUTER} - {other}"
 
 
-def _budgets(target: Instance) -> dict[str, dict]:
+BudgetComparisons = dict[str, dict[str, BootstrapCI]]
+
+
+class TransferStudy(TypedDict):
+    tau: float
+    instances: list[str]
+    frozen: dict[str, FrozenPoint]
+    budgets: dict[str, BudgetComparisons]
+    budget_counts: dict[str, dict[str, int]]
+    recalibration: dict[str, dict[str, dict[str, float]]]
+    headroom: dict[str, float]
+
+
+def _budgets(target: Instance) -> BudgetComparisons:
     """The reported exact-budget differences of one target, bootstrapped together (shared replicates)."""
     diffs = {
         (comparison_key(other), label): diff
@@ -58,7 +72,7 @@ def _budgets(target: Instance) -> dict[str, dict]:
         ).items()
     }
     cis = paired_bootstrap_ci({f"{key} @ {label}": diff for (key, label), diff in diffs.items()})
-    out: dict[str, dict] = {}
+    out: BudgetComparisons = {}
     for key, label in diffs:
         out.setdefault(key, {})[label] = cis[f"{key} @ {label}"]
     return out
@@ -66,7 +80,7 @@ def _budgets(target: Instance) -> dict[str, dict]:
 
 def generator_transfer_study(
     source: Instance, targets: Sequence[Instance], tau: float, n_cal: int = N_CALIBRATION, n_splits: int = N_SPLITS
-) -> dict[str, object]:
+) -> TransferStudy:
     """All sections of the study for BeneRAG frozen at the source threshold ``tau``."""
     splits = calibration_splits(len(source.llm_f1), n_splits)
     budgets = {t.name: _budgets(t) for t in targets}

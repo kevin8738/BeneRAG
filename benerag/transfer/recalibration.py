@@ -94,7 +94,7 @@ def recalibration_rules(
 def summarize_rules(rows: pd.DataFrame) -> dict[str, dict[str, float]]:
     """Mean Delta F1 and mean RR over the splits per rule (the cells of Table H.2)."""
     return {
-        rule: {
+        str(rule): {
             "dF1_mean": float(group["dF1"].to_numpy(float).mean()),
             "RR_mean": float(group["RR"].to_numpy(float).mean()),
         }

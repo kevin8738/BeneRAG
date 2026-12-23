@@ -84,6 +84,8 @@ def plain_text(
     glue, last = False, None
     for i in range(lo, hi):
         if starts is not None:
+            if ends is None:
+                raise ValueError("token start offsets require end offsets")
             if last is not None and starts[i] != last:
                 glue = False
             last = ends[i]

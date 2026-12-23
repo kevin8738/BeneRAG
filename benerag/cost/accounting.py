@@ -116,12 +116,14 @@ def per_question_tokens(counter: TokenCounter, rows: pd.DataFrame, contexts: Map
     maps qid to the retrieval context (already truncated to ``CONTEXT_CHARS``).
     """
     records = []
-    for row in rows.itertuples(index=False):
-        qid = str(row.qid)
+    for key, question, samples, answer in zip(
+        rows["qid"], rows["question"], rows["samples"], rows["rag_answer"], strict=True
+    ):
+        qid = str(key)
         records.append(
             {
                 "qid": qid,
-                **question_tokens(counter, str(row.question), list(row.samples), row.rag_answer, contexts.get(qid, "")),
+                **question_tokens(counter, str(question), list(samples), answer, contexts.get(qid, "")),
             }
         )
     return pd.DataFrame(records)
@@ -283,9 +285,8 @@ def seakr_probe_tokens(records: Iterable[Mapping]) -> ProbeTokens:
 def markdown_table(table: pd.DataFrame) -> str:
     """Table 15 as Markdown with the displayed integers (methods without accounting shown with dashes)."""
     lines = ["| Method | Input tokens | Output tokens | Generation cost | RR |", "|---|---:|---:|---:|---:|"]
-    for row in table.itertuples(index=False):
-        lines.append(
-            f"| {row.method} | {row.input_display:,} | {row.output_display:,} | {row.cost_display:,} | {row.rr:.4f} |"
-        )
+    columns = ["method", "input_display", "output_display", "cost_display", "rr"]
+    for method, n_in, n_out, cost, rr in table[columns].itertuples(index=False, name=None):
+        lines.append(f"| {method} | {n_in:,} | {n_out:,} | {cost:,} | {rr:.4f} |")
     lines += [f"| {method} | - | - | - | - |" for method in NOT_ACCOUNTED]
     return "\n".join(lines)

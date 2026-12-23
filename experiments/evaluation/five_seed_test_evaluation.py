@@ -15,14 +15,14 @@ from __future__ import annotations
 
 import argparse
 
-from benerag.analysis.five_seed_test import five_seed_test_evaluation
+from benerag.analysis.five_seed_test import SeedEvaluation, five_seed_test_evaluation
 from benerag.analysis.reporting import write_result
 from benerag.analysis.sources import add_input_arguments, registry_from_args
 from benerag.paths import evaluation_dir
 from benerag.router.frame import load_split
 
 
-def report_lines(result: dict) -> list[str]:
+def report_lines(result: SeedEvaluation) -> list[str]:
     per_seed = result["per_seed"].values()
     ci = result["gain_pooled_ci95"]
     f1 = ", ".join(f"{p['F1']:.4f}" for p in per_seed)

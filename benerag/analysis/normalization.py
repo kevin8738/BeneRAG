@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
@@ -37,9 +38,19 @@ def rescore(answers: Sequence[str], golds: Sequence[list[str]], normalize) -> np
     return np.array([token_f1(a, g, normalize) for a, g in zip(answers, golds, strict=True)])
 
 
+class NormalizationResult(TypedDict):
+    n: int
+    label_flip_rate: float
+    n_flipped: int
+    rescoring_max_deviation: tuple[float, float]
+    canonical: dict[str, float]
+    official: dict[str, float]
+    per_dataset: dict[str, dict[str, float]]
+
+
 def normalization_sensitivity(
     test: pd.DataFrame, branches: pd.DataFrame, decisions: np.ndarray, margin: float = BENEFIT_EPS
-) -> dict[str, object]:
+) -> NormalizationResult:
     """Label-flip rate and F1 of the fixed policy and Always RAG under both normalizations (Table 10) and the
     official-normalization F1 per dataset (Appendix E.3).
 
@@ -59,23 +70,26 @@ def normalization_sensitivity(
     off_l, off_r = rescore(llm_text, golds, normalize_answer_squad), rescore(rag_text, golds, normalize_answer_squad)
     z_can, z_off = can_r - can_l > margin, off_r - off_l > margin
     datasets = test["dataset"].to_numpy()
-    out: dict[str, object] = {
+
+    def scores(served: np.ndarray, rag: np.ndarray) -> dict[str, float]:
+        baseline = float(rag.mean())
+        policy = float(served.mean())
+        return {"Always RAG": baseline, "BeneRAG": policy, "BeneRAG - Always RAG": policy - baseline}
+
+    served_official = np.where(decisions, off_r, off_l)
+    return {
         "n": len(test),
         "label_flip_rate": float((z_can != z_off).mean()),
         "n_flipped": int((z_can != z_off).sum()),
         "rescoring_max_deviation": deviation,
-        "canonical": {"Always RAG": float(can_r.mean()), "BeneRAG": float(np.where(decisions, can_r, can_l).mean())},
-        "official": {"Always RAG": float(off_r.mean()), "BeneRAG": float(np.where(decisions, off_r, off_l).mean())},
+        "canonical": scores(np.where(decisions, can_r, can_l), can_r),
+        "official": scores(served_official, off_r),
+        "per_dataset": {
+            ds: {"Always RAG official": float(off_r[m].mean()), "BeneRAG official": float(served_official[m].mean())}
+            for ds in SOURCE_DATASETS
+            for m in [datasets == ds]
+        },
     }
-    for name in ("canonical", "official"):
-        out[name]["BeneRAG - Always RAG"] = out[name]["BeneRAG"] - out[name]["Always RAG"]
-    served_official = np.where(decisions, off_r, off_l)
-    out["per_dataset"] = {
-        ds: {"Always RAG official": float(off_r[m].mean()), "BeneRAG official": float(served_official[m].mean())}
-        for ds in SOURCE_DATASETS
-        for m in [datasets == ds]
-    }
-    return out
 
 
 def greedy_substitution(

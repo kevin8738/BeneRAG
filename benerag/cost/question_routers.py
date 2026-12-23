@@ -62,7 +62,10 @@ class SkrRouter:
         model.load_state_dict(payload["model"])
         self.torch, self.device, self.tau = torch, device, float(tau)
         self.model = model.to(device).eval()
-        self.tokenizer = AutoTokenizer.from_pretrained(skr.MODEL_NAME, revision=skr.MODEL_REVISION)
+        tokenizer = AutoTokenizer.from_pretrained(skr.MODEL_NAME, revision=skr.MODEL_REVISION)
+        if tokenizer is None:
+            raise RuntimeError(f"Could not load tokenizer for {skr.MODEL_NAME}")
+        self.tokenizer = tokenizer
 
     def score(self, question: str) -> tuple[float, int]:
         torch = self.torch
@@ -83,7 +86,10 @@ class AdaptiveRagRouter:
         from transformers import AutoTokenizer, T5ForConditionalGeneration
 
         self.torch, self.device, self.tau = torch, device, float(tau)
-        self.tokenizer = AutoTokenizer.from_pretrained(str(checkpoint_dir))
+        tokenizer = AutoTokenizer.from_pretrained(str(checkpoint_dir))
+        if tokenizer is None:
+            raise RuntimeError(f"Could not load tokenizer from {checkpoint_dir}")
+        self.tokenizer = tokenizer
         model = T5ForConditionalGeneration.from_pretrained(str(checkpoint_dir), dtype=torch.float32)
         self.model = model.float().to(device).eval()
         self.label_ids = [

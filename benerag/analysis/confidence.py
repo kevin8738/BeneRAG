@@ -15,6 +15,7 @@ confidence ablation    BeneRAG with the full input minus the run without the con
 from __future__ import annotations
 
 import json
+from typing import NotRequired, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -22,7 +23,7 @@ from sklearn.metrics import roc_auc_score
 
 from benerag.labels import BENEFIT_EPS, harm_label
 from benerag.metrics import auroc
-from benerag.stats import BOOTSTRAP_REPLICATES, bootstrap_index_blocks, percentile_ci
+from benerag.stats import BOOTSTRAP_REPLICATES, BootstrapCI, bootstrap_index_blocks, percentile_ci
 from benerag.text import majority_answer, normalize_answer, parse_gold_answers, token_f1
 
 CORRECT_F1 = 0.5
@@ -53,7 +54,14 @@ def reliability(confidence: np.ndarray, correct: np.ndarray) -> dict[str, float]
     }
 
 
-def verbalized_confidence(test: pd.DataFrame, branches: pd.DataFrame, confidence_all: np.ndarray) -> dict[str, object]:
+class ConfidenceReport(TypedDict):
+    metrics: dict[str, float]
+    parse_failures_test: int
+    parse_failures_total: int
+    records_total: int
+
+
+def verbalized_confidence(test: pd.DataFrame, branches: pd.DataFrame, confidence_all: np.ndarray) -> ConfidenceReport:
     """Calibration of the verbalized confidence against sample-1 correctness on the test rows.
 
     ``test`` (frame order) holds ``self_confidence_score``; ``branches`` the ``llm_answers`` and ``gold_answers`` of
@@ -123,7 +131,17 @@ def kappa(a: np.ndarray, b: np.ndarray) -> float:
     return (po - pe) / (1 - pe) if pe < 1 else float("nan")
 
 
-def label_stability(branches: pd.DataFrame, rag_f1: np.ndarray, margin: float = BENEFIT_EPS) -> dict[str, object]:
+class LabelStability(TypedDict):
+    n_records: int
+    rows_with_5_samples: int
+    _y0: NotRequired[np.ndarray]
+    sampling_stability: dict[str, dict[str, float]]
+    margin_changed_share: dict[float, float]
+    answer_form_proxy_share: float
+    llm_f1_max_abs_diff_vs_frame: NotRequired[float]
+
+
+def label_stability(branches: pd.DataFrame, rag_f1: np.ndarray, margin: float = BENEFIT_EPS) -> LabelStability:
     """Agreement / kappa of the alternative labels, margin sensitivity and the answer-form proxy over all records."""
     records = pd.DataFrame(
         [
@@ -150,9 +168,13 @@ def label_stability(branches: pd.DataFrame, rag_f1: np.ndarray, margin: float = 
     }
 
 
+class AurocDifference(BootstrapCI):
+    n_boot: int
+
+
 def auroc_difference_ci(
     labels: np.ndarray, scores_a: np.ndarray, scores_b: np.ndarray, n_boot: int = BOOTSTRAP_REPLICATES
-) -> dict[str, object]:
+) -> AurocDifference:
     """AUROC(a) - AUROC(b) with a paired question-bootstrap CI (both AUROCs recomputed on every resample)."""
     labels = np.asarray(labels, int)
     point = auroc(labels, scores_a) - auroc(labels, scores_b)
@@ -165,7 +187,7 @@ def auroc_difference_ci(
     return {"mean": point, "ci95": percentile_ci(draws), "n_boot": len(draws)}
 
 
-def confidence_ablation(test: pd.DataFrame, full: np.ndarray, without: np.ndarray) -> dict[str, object]:
+def confidence_ablation(test: pd.DataFrame, full: np.ndarray, without: np.ndarray) -> dict[str, AurocDifference]:
     """Full input minus the input without confidence: benefit AUROC (against z_ben) and harm AUROC (negated scores
     against 1[Delta < -0.05]) differences with paired question-bootstrap CIs."""
     harm = harm_label(test["llm_f1"].to_numpy(float), test["rag_f1"].to_numpy(float))

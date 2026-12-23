@@ -69,6 +69,7 @@ class FakeClient:
 
 def test_judge_one_maps_ratings_back():
     rec = judge_one(FakeClient('{"A": 2, "B": 1}'), {"qid": "q", "llm_is_A": False, "system": "", "user": ""})
+    assert rec is not None
     assert (rec["llm_rating"], rec["rag_rating"]) == (1, 2) and rec["model_snapshot"] == JUDGE_MODEL
     assert (
         judge_one(FakeClient("bad"), {"qid": "q", "llm_is_A": True, "system": "", "user": ""}, sleep=lambda s: None)

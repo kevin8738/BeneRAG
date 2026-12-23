@@ -86,7 +86,7 @@ def read_table(path: str | Path, columns: Sequence[str] | None = None, **kwargs:
     if path.suffix == ".parquet":
         frame = pd.read_parquet(path, columns=list(columns) if columns else None, **kwargs)
     else:
-        frame = pd.read_csv(path, usecols=list(columns) if columns else None, dtype={"qid": str}, **kwargs)
+        frame = pd.read_csv(path, usecols=pd.Index(columns) if columns else None, dtype={"qid": str}, **kwargs)
     if "qid" in frame:
         frame["qid"] = frame["qid"].astype(str)
     return frame
@@ -114,7 +114,7 @@ def sha256_file(path: str | Path) -> str:
 
 def read_scores(path: str | Path, qids: Sequence[str] | pd.Index | None = None, column: str = "score") -> np.ndarray:
     """Router scores from a CSV with ``qid`` and ``column``, aligned to ``qids`` when given (float64)."""
-    table = pd.read_csv(path, usecols=["qid", column], dtype={"qid": str})
+    table = pd.read_csv(path, usecols=pd.Index(["qid", column]), dtype={"qid": str})
     series = table.set_index("qid")[column]
     if not series.index.is_unique:
         raise ValueError(f"{path}: duplicate qids")
@@ -268,7 +268,7 @@ def read_branch_outputs(
 ) -> pd.DataFrame:
     """Columns of a merged branch-output CSV (empty cells kept as empty strings), restricted to and ordered by
     ``qids`` when given. ``llm_answers`` holds the JSON list of sampled no-retrieval answers."""
-    table = pd.read_csv(path, usecols=list(columns), dtype={"qid": str}, keep_default_na=False)
+    table = pd.read_csv(path, usecols=pd.Index(columns), dtype={"qid": str}, keep_default_na=False)
     table = table.drop_duplicates("qid").set_index("qid")
     if qids is not None:
         missing = pd.Index(qids).difference(table.index)

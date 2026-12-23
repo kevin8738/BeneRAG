@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -35,6 +36,9 @@ from benerag.data.chunking import (
     rank_by_score,
 )
 
+if TYPE_CHECKING:
+    from rank_bm25 import BM25Okapi
+
 POOL_SIZE = 20_000
 POOL_SEED = 42
 DISTRACTORS_PER_OWN_CHUNK = 5
@@ -49,10 +53,12 @@ class DistractorPool:
     owners: np.ndarray
     paragraphs: list[str]
     doc_index: dict
-    bm25: object
+    bm25: BM25Okapi | None
 
     def scores(self, question: object) -> np.ndarray:
         """BM25 score of every pool chunk for a question."""
+        if self.bm25 is None:
+            raise ValueError("BM25 scoring requires an indexed distractor pool")
         return self.bm25.get_scores(bm25_tokens(question))
 
 
@@ -193,7 +199,7 @@ def _worker_record(payload: tuple) -> dict:
 
 def context_payloads(rows: pd.DataFrame) -> list[tuple]:
     """(qid, question, source_document) per row."""
-    return [(r.qid, r.question, r.source_document) for r in rows.itertuples(index=False)]
+    return list(zip(rows["qid"], rows["question"], rows["source_document"], strict=True))
 
 
 def dataset_contexts(

@@ -17,9 +17,10 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol, TypeVar
 
 from benerag.cost.accounting import INPUT_WEIGHT
 from benerag.io import read_jsonl
@@ -90,10 +91,18 @@ def token_totals(calls: Sequence[dict], input_weight: float = INPUT_WEIGHT) -> d
     }
 
 
-Pipeline = Callable[[object, int, str, Execution], None]
+class BenchmarkSystem(Protocol):
+    """Hooks needed by the harness around a timed pipeline."""
+
+    def synchronize(self) -> None: ...
+    def finalize(self, execution: Execution) -> None: ...
 
 
-def timed_execution(system, pipeline: Pipeline, index: int, question: str) -> tuple[Execution, float]:
+System = TypeVar("System", bound=BenchmarkSystem)
+Pipeline = Callable[[System, int, str, Execution], None]
+
+
+def timed_execution(system: System, pipeline: Pipeline[System], index: int, question: str) -> tuple[Execution, float]:
     """Run one method pipeline under the synchronized wall-clock timer."""
     system.synchronize()
     started = time.perf_counter()
@@ -104,7 +113,7 @@ def timed_execution(system, pipeline: Pipeline, index: int, question: str) -> tu
 
 
 def execute_with_retry(
-    system, pipeline: Pipeline, index: int, question: str
+    system: System, pipeline: Pipeline[System], index: int, question: str
 ) -> tuple[Execution, float, str | None, int]:
     """Timed execution retried once; returns the execution, latency, last error and attempts."""
     error = None
@@ -165,7 +174,9 @@ def completed_pairs(path: Path) -> set[tuple[str, str]]:
     return {(r["qid"], r["method"]) for r in read_jsonl(path)} if path.exists() else set()
 
 
-def warm_up(system, pipelines: dict[str, Pipeline], methods: Sequence[str], questions: Sequence[str]) -> None:
+def warm_up(
+    system: System, pipelines: Mapping[str, Pipeline[System]], methods: Sequence[str], questions: Sequence[str]
+) -> None:
     """Run every method on the warm-up questions (results discarded)."""
     for w, question in enumerate(questions):
         for method in methods:
@@ -173,8 +184,8 @@ def warm_up(system, pipelines: dict[str, Pipeline], methods: Sequence[str], ques
 
 
 def run_benchmark(
-    system,
-    pipelines: dict[str, Pipeline],
+    system: System,
+    pipelines: Mapping[str, Pipeline[System]],
     methods: Sequence[str],
     measured: Sequence[tuple[str, str]],
     warmup: Sequence[str],

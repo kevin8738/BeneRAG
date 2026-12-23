@@ -67,7 +67,7 @@ def unique_answers(answers: Iterable[object]) -> list:
 
 def question_table(rows: Sequence[Mapping[str, object]]) -> pd.DataFrame:
     """Question table with the shared column order; qids must be unique."""
-    table = pd.DataFrame(list(rows), columns=QUESTION_COLUMNS)
+    table = pd.DataFrame(list(rows), columns=pd.Index(QUESTION_COLUMNS))
     if not table["qid"].is_unique:
         raise ValueError("duplicate qids in a transfer question set")
     return table

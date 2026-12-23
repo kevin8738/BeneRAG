@@ -89,7 +89,7 @@ def set_determinism(seed: int, cuda: bool) -> None:
     torch.set_num_threads(CPU_THREADS)
 
 
-def build_classifier(model_name: str, local_files_only: bool = False, revision: str | None = MODEL_REVISION) -> Any:
+def build_classifier(model_name: str, local_files_only: bool = False, revision: str = MODEL_REVISION) -> Any:
     """bert-base-uncased encoder with a two-way linear head on the pooler output."""
     from torch import nn
     from transformers import BertModel
@@ -116,9 +116,12 @@ class SKRTrainer:
 
         self.config, self.device = config, device
         self.cuda = str(device).startswith("cuda")
-        self.tokenizer = AutoTokenizer.from_pretrained(
+        tokenizer = AutoTokenizer.from_pretrained(
             config.model_name, revision=config.model_revision, local_files_only=local_files_only
         )
+        if tokenizer is None:
+            raise RuntimeError(f"Could not load tokenizer for {config.model_name}")
+        self.tokenizer = tokenizer
         set_determinism(config.seed, self.cuda)
         self.model = build_classifier(config.model_name, local_files_only, config.model_revision).to(device)
         self.encoded: dict[str, Any] = {}

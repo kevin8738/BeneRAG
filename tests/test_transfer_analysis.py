@@ -128,5 +128,7 @@ def test_triviaqa_exclusion_check(toy):
     assert set(res) == {"heldout", "development", "all"}
     assert res["heldout"]["n"] == len(llm) - 50 and res["development"]["n"] == 50
     served = np.where(score > 0.5, rag, llm)
-    assert res["all"]["vs_RAG"]["mean"] == pytest.approx((served - rag).mean())
+    all_questions = res["all"]
+    assert "BeneRAG" not in all_questions
+    assert all_questions["vs_RAG"]["mean"] == pytest.approx((served - rag).mean())
     assert set(evaluate_dataset("nq", frame, scores, taus, development)) == {"all"}

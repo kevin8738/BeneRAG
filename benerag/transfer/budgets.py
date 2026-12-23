@@ -8,12 +8,13 @@ over questions (B = 10,000, ``default_rng(42)``, ``benerag.stats.paired_bootstra
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 from benerag.policy import BUDGETS, budget_label, exact_budget_masks
+from benerag.stats import BootstrapCI
 
 
 def served_at_budgets(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike) -> dict[float, np.ndarray]:
@@ -34,7 +35,7 @@ def budget_differences(
     return {budget_label(b): served_a[b] - served_b[b] for b in budgets}
 
 
-def ci_counts(cells: Iterable[Mapping[str, object]]) -> dict[str, int]:
+def ci_counts(cells: Iterable[BootstrapCI]) -> dict[str, int]:
     """Number of difference cells (``mean``, ``ci95``) with a positive point estimate, a 95% CI above zero and a 95%
     CI below zero."""
     cells = list(cells)

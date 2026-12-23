@@ -25,6 +25,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from benerag.analysis.reporting import write_result
@@ -57,7 +58,7 @@ COLUMNS = ("benefit_AUROC", *BUDGET_COLUMNS, *OPERATING_POINT)
 HEADER = ("Generator / policy", "Ben. AUROC", "F1, 30%", "F1, 50%", "F1, 70%", "F1", "RR", "U_call")
 
 
-def branch_f1(split: pd.DataFrame) -> dict[str, object]:
+def branch_f1(split: pd.DataFrame) -> dict[str, np.ndarray]:
     """No-retrieval and retrieval F1 of the rows of one split."""
     return {"llm_f1": split["llm_f1"].to_numpy(float), "rag_f1": split["rag_f1"].to_numpy(float)}
 

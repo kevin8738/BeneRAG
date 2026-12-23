@@ -59,3 +59,14 @@ def test_weighted_mann_whitney_matches_sklearn_and_resampling():
     idx = rng.integers(0, 200, 200)
     u, pairs = weighted_mann_whitney(s, y, np.bincount(idx, minlength=200))
     assert u[0] / pairs[0] == pytest.approx(roc_auc_score(y[idx], s[idx]), abs=1e-12)
+
+
+def test_policy_metrics_dataframe_and_vector_utility():
+    import pandas as pd
+
+    decisions = np.array([True, False, False, True])
+    frame = pd.DataFrame(OUT)
+    assert policy_metrics(decisions, frame) == policy_metrics(decisions, OUT)
+    f1 = np.array([0.3333333333333333, 1.0, 0.0])
+    rr = np.array([0.7, 0.5, 0.3])
+    np.testing.assert_array_equal(u_call(f1, rr), [u_call(float(f), float(r)) for f, r in zip(f1, rr, strict=True)])

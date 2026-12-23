@@ -17,6 +17,7 @@ replicates per draw), percentile 95%.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from typing import TypedDict
 
 import numpy as np
 
@@ -102,13 +103,18 @@ def count_blocks(n: int, n_boot: int = BOOTSTRAP_REPLICATES) -> Iterator[np.ndar
         yield counts
 
 
+class SwapEstimate(TypedDict):
+    point: float
+    ci95: list[float]
+
+
 def input_swap_analysis(
     labels: np.ndarray,
     router: np.ndarray,
     question_only: np.ndarray,
     swaps: Mapping[str, np.ndarray],
     n_boot: int = BOOTSTRAP_REPLICATES,
-) -> dict[str, dict]:
+) -> dict[str, SwapEstimate]:
     """Point estimate and 95% CI of every swap / within-decile statistic.
 
     ``router`` is the stored test score of the router (used for the within-decile comparison); ``swaps`` holds its

@@ -15,6 +15,7 @@ import io
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Protocol
 
 import numpy as np
 import pandas as pd
@@ -103,17 +104,29 @@ def baseline_frame(frame: pd.DataFrame, eps: float = BENEFIT_EPS) -> pd.DataFram
 
 def read_merged_branch_outputs(path: str | Path) -> pd.DataFrame:
     """The columns of the merged branch-output CSV that the frame needs (empty cells stay empty strings)."""
-    table = pd.read_csv(path, keep_default_na=False, usecols=MERGED_COLUMNS, dtype={"qid": str})
-    table["qid"] = table["qid"].astype(str)
-    return table
+    return read_table(path, columns=MERGED_COLUMNS, keep_default_na=False)
 
 
-def parse_confidence(value: object) -> float | None:
+def parse_confidence(value: str | float) -> float | None:
     """Verbalized confidence c_conf(q) as a float; an empty cell means no parsed confidence."""
     return float(value) if value != "" else None
 
 
-def frame_record(row: object, k: int = K_SAMPLES, eps: float = BENEFIT_EPS) -> dict[str, object]:
+class MergedRow(Protocol):
+    """Columns read from a merged branch row after assigning its split."""
+
+    qid: str
+    dataset: str
+    split: str
+    question: str
+    llm_answers: str
+    self_confidence_score: str | float
+    gold_answers: str
+    rag_f1: str | float
+    rag_em: str | float
+
+
+def frame_record(row: MergedRow, k: int = K_SAMPLES, eps: float = BENEFIT_EPS) -> dict[str, object]:
     """One frame row from one merged row (an itertuples record with the ``MERGED_COLUMNS`` fields and ``split``):
     y_0 of a_0 (Eq. (1)), the serialized observation (Eq. (4)) and z_ben (Eq. (3))."""
     samples = json.loads(row.llm_answers)[:k]
@@ -122,18 +135,20 @@ def frame_record(row: object, k: int = K_SAMPLES, eps: float = BENEFIT_EPS) -> d
     gold = parse_gold_answers(row.gold_answers)
     record: dict[str, object] = {"qid": row.qid}
     record.update(answer_features(samples, confidence))
+    llm_f1 = float(token_f1(final, gold))
+    rag_f1 = float(row.rag_f1)
     record.update(
         {
             "dataset": row.dataset,
             "split": row.split,
-            "llm_f1": float(token_f1(final, gold)),
+            "llm_f1": llm_f1,
             "llm_em": float(exact_match(final, gold)),
-            "rag_f1": float(row.rag_f1),
+            "rag_f1": rag_f1,
             "rag_em": float(row.rag_em),
             "text": serialize_observation(row.question, samples, confidence),
         }
     )
-    record["y_benefit"] = int(record["rag_f1"] - record["llm_f1"] > eps)
+    record["y_benefit"] = int(rag_f1 - llm_f1 > eps)
     return record
 
 

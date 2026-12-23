@@ -23,10 +23,14 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from benerag.generation.prompts import PROMPT_TEMPLATES, job_prompt
 from benerag.generation.records import bind_generation, completed_qids, require_first_samples
 from benerag.text import majority_answer
+
+if TYPE_CHECKING:
+    from openai.types.chat import ChatCompletionMessageParam
 
 CLAUDE_CONFIDENCE_MODEL = "claude-sonnet-4-5-20250929"
 CLAUDE_CONFIDENCE_MAX_TOKENS = 1024
@@ -94,7 +98,10 @@ class OpenAIGenerator:
 
     def replies(self, system: str, user: str, request: ApiRequest) -> list[Reply]:
         """The ``n`` choices of one request."""
-        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        messages: list[ChatCompletionMessageParam] = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
         response = with_retries(
             lambda: self.client.chat.completions.create(
                 model=request.model or self.model, messages=messages, **request.params

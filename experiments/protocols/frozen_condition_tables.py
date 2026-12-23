@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 
@@ -44,7 +45,7 @@ HOTPOT = "hotpot_qa"
 class AnswerScores:
     """Protocol retrieval F1 aligned to the canonical test questions."""
 
-    def __init__(self, test: SplitOutcomes, gold: dict[str, object], answers: Callable[[str], str]):
+    def __init__(self, test: SplitOutcomes, gold: dict[str, object], answers: Callable[[str], str | Path]):
         self.test, self.gold, self.answers = test, gold, answers
 
     def aligned(self, protocol: str, config: str | None = None, split: str | None = None) -> np.ndarray:
@@ -63,7 +64,7 @@ def retrieval_sensitivity(test: SplitOutcomes, scores: AnswerScores) -> list[Con
 
 
 def context_robustness(test: SplitOutcomes, scores: AnswerScores) -> list[Condition]:
-    hotpot = test.dataset == HOTPOT
+    hotpot = test.dataset_mask(HOTPOT)
     partial = scores.aligned("partial_evidence")
     if not np.array_equal(~np.isnan(partial), hotpot):
         raise ValueError("partial-evidence answers must cover exactly the HotpotQA test questions")
@@ -119,7 +120,7 @@ def main() -> None:
     conditions = TABLES[args.table](test, AnswerScores(test, read_gold(args.corpus), answers))
     routers = {name: (src.load("test", test.qids), taus[name]) for name, src in sources.items()}
     rows = frozen_condition_table(conditions, test, routers)
-    hotpot = test.dataset == HOTPOT
+    hotpot = test.dataset_mask(HOTPOT)
     for row, cond in zip(rows, conditions, strict=True):
         row["HotpotQA_RAG_F1"] = float(np.asarray(cond.rag)[hotpot].mean())
     result = {"table": args.table, "taus": taus, "rows": rows, "always_llm_hotpotqa_f1": float(test.llm[hotpot].mean())}

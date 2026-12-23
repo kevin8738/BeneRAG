@@ -40,7 +40,9 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=errors_dir("chunk_provenance.jsonl"))
     args = ap.parse_args()
     qids = canonical_qids(args.split)
-    corpus = pd.read_csv(args.corpus, usecols=["qid", "dataset", "question", "source_document"], dtype={"qid": str})
+    corpus = pd.read_csv(
+        args.corpus, usecols=pd.Index(["qid", "dataset", "question", "source_document"]), dtype={"qid": str}
+    )
     shown = chunk_provenance(corpus, qids, read_contexts(args.contexts, qids))
     write_jsonl(args.out, ({"qid": q, "shown": [list(x) for x in shown[q]]} for q in qids))
     print(f"{len(qids)} contexts rebuilt and identical to the cache -> {args.out}")

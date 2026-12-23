@@ -91,6 +91,22 @@ def test_question_tokens_counts_every_call():
     )
 
 
+def test_token_rows_match_questions_in_input_order():
+    counter = accounting.TokenCounter(_Tokenizer())
+    rows = pd.DataFrame(
+        {
+            "samples": [["one"], ["two words"]],
+            "rag_answer": ["two words", "one"],
+            "qid": ["b", "a"],
+            "question": ["Q1?", "Q2?"],
+        }
+    )
+    result = accounting.per_question_tokens(counter, rows, {"a": "answer here"})
+    assert result["qid"].tolist() == ["b", "a"]
+    assert result["rag_out"].tolist() == [2, 1]
+    assert result["s1_out"].tolist() == [1, 2]
+
+
 def test_markdown_lists_unaccounted_methods():
     table = accounting.cost_table(C, {"BeneRAG (K=3)": 0.6}, {}, specs=(RowSpec("Always RAG", "always_rag"),))
     text = accounting.markdown_table(table)

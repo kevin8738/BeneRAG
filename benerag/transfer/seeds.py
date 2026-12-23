@@ -25,7 +25,7 @@ def frozen_gain(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike, tau: fl
 
 def seed_summary(
     llm_f1: ArrayLike, rag_f1: ArrayLike, scores_by_seed: Mapping[int, ArrayLike], taus: Mapping[int, float]
-) -> dict[str, object]:
+) -> dict[str, float]:
     """Across-seed mean and SD of Delta F1, the seed t-test p-value and the number of positive seeds."""
     d_f1 = np.array([frozen_gain(llm_f1, rag_f1, scores, taus[seed]) for seed, scores in scores_by_seed.items()])
     mean, sd = mean_sd(d_f1)

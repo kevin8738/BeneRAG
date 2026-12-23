@@ -11,6 +11,7 @@ linspace rule, the one-shot setting the caption of Table D.1 distinguishes from 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
@@ -23,7 +24,9 @@ from benerag.router import REFERENCE_SEED, SEEDS
 from benerag.stats import bootstrap_means, mean_sd, percentile_ci
 
 
-def seed_point(registry: ScoreRegistry, stem: str, val: pd.DataFrame, test: pd.DataFrame) -> tuple[dict, np.ndarray]:
+def seed_point(
+    registry: ScoreRegistry, stem: str, val: pd.DataFrame, test: pd.DataFrame
+) -> tuple[dict[str, float], np.ndarray]:
     """Validation tau, test F1 / RR / U_call and gain over Always RAG of one run, and its per-question gain."""
     tau = select_threshold(registry.scores(stem, "val", val["qid"]), val["llm_f1"], val["rag_f1"])
     use = registry.scores(stem, "test", test["qid"]) > tau
@@ -40,9 +43,23 @@ def seed_point(registry: ScoreRegistry, stem: str, val: pd.DataFrame, test: pd.D
     return point, served - rag
 
 
+class SeedEvaluation(TypedDict):
+    per_seed: dict[int, dict[str, float]]
+    mean_F1: float
+    sd_F1: float
+    mean_RR: float
+    mean_U_call: float
+    gain_vs_always_rag: float
+    gain_pooled_ci95: list[float]
+    always_rag_F1: float
+    benefit_label_rate: float
+    n_test: int
+    qb_linspace_tau_s42: float
+
+
 def five_seed_test_evaluation(
     registry: ScoreRegistry, val: pd.DataFrame, test: pd.DataFrame, seeds: Sequence[int] = SEEDS
-) -> dict[str, object]:
+) -> SeedEvaluation:
     """Per-seed BeneRAG operating points and the five-seed summary of Appendix G.4."""
     per_seed, gains = {}, []
     for seed in seeds:

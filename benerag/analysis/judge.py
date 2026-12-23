@@ -71,18 +71,21 @@ def judged_sample(branches: pd.DataFrame, n: int = SAMPLE_SIZE, seed: int = SAMP
 def judge_requests(sample: pd.DataFrame) -> list[dict]:
     """One request per sampled question: the no-retrieval and retrieval answers in the flagged A/B order."""
     requests = []
-    for row in sample.itertuples(index=False):
-        golds = [str(g) for g in parse_gold_answers(row.gold_answers) if str(g).strip()]
-        llm, rag = str(majority_of_first(row.llm_answers)).strip(), str(row.rag_answer).strip()
-        a, b = (llm, rag) if row.llm_is_A else (rag, llm)
+    columns = ["qid", "dataset", "question", "gold_answers", "llm_answers", "rag_answer", "llm_is_A"]
+    for qid, dataset, question, gold_answers, llm_answers, rag_answer, llm_is_A in sample[columns].itertuples(
+        index=False, name=None
+    ):
+        golds = [str(g) for g in parse_gold_answers(gold_answers) if str(g).strip()]
+        llm, rag = str(majority_of_first(llm_answers)).strip(), str(rag_answer).strip()
+        a, b = (llm, rag) if llm_is_A else (rag, llm)
         user = JUDGE_USER.format(
-            question=str(row.question).strip(), golds=" | ".join(golds), a=a or "(empty)", b=b or "(empty)"
+            question=str(question).strip(), golds=" | ".join(golds), a=a or "(empty)", b=b or "(empty)"
         )
         requests.append(
             {
-                "qid": row.qid,
-                "dataset": row.dataset,
-                "llm_is_A": bool(row.llm_is_A),
+                "qid": qid,
+                "dataset": dataset,
+                "llm_is_A": bool(llm_is_A),
                 "system": JUDGE_SYSTEM,
                 "user": user,
             }

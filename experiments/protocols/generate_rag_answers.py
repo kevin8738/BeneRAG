@@ -62,8 +62,9 @@ def main() -> None:
     inputs = read_table(args.inputs or protocol_inputs_path(protocol.name))
     tokenizer = load_tokenizer()
     if args.dry_prompts:
-        for row in inputs.head(args.dry_prompts).itertuples(index=False):
-            print(repr(build_prompt(tokenizer, row.question, row.context)))
+        sample = inputs.head(args.dry_prompts)
+        for question, context in zip(sample["question"], sample["context"], strict=True):
+            print(repr(build_prompt(tokenizer, question, context)))
         print(decoding_kwargs(tokenizer)[1])
         return
 

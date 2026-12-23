@@ -131,3 +131,33 @@ def test_displayed_chunks_marks_own_document():
     assert context.startswith("alpha beta gamma.")
     assert shown[0] == (True, "alpha beta gamma.")
     assert all(not own for own, _ in shown[1:])
+
+
+def test_generator_spec_reads_score_pairs_and_keeps_branch_rows_in_qid_order(tmp_path):
+    from benerag.analysis.error_taxonomy import GeneratorSpec, generator_items
+
+    path = tmp_path / "answers.csv"
+    pd.DataFrame(
+        {
+            "qid": ["002", "001"],
+            "dataset": ["d", "d"],
+            "question": ["city", "name"],
+            "gold_answers": ['["Paris"]', '["Ada"]'],
+            "llm_answers": ['["Paris"]', '["Ada"]'],
+            "rag_answer": ["Lyon", "Ada"],
+            "llm_f1": [1.0, 1.0],
+            "rag_f1": [0.0, 1.0],
+        }
+    ).to_csv(path, index=False)
+    spec = GeneratorSpec.from_dict(
+        "source",
+        {
+            "scores": ["scores.csv", "router"],
+            "fc_scores": ["scores.csv", "fc"],
+            "branch_table": str(path),
+            "unknown": "ignored",
+        },
+    )
+    assert spec.scores == ("scores.csv", "router") and spec.fc_scores == ("scores.csv", "fc")
+    items = generator_items(spec, ["001", "002"])
+    assert [(r["qid"], r["samples"], r["y1"]) for r in items] == [("001", ["Ada"], 1.0), ("002", ["Paris"], 0.0)]

@@ -18,7 +18,7 @@ from benerag.io import ScoreRegistry
 from benerag.paths import run_stem
 from benerag.policy import BUDGETS, budget_label, exact_budget_masks
 from benerag.router import REFERENCE_SEED, SEEDS
-from benerag.stats import paired_bootstrap_ci, seed_bootstrap_summary
+from benerag.stats import BootstrapCI, paired_bootstrap_ci, seed_bootstrap_summary
 
 BUDGET_KEYS = tuple(f"F1@{budget_label(b)}" for b in BUDGETS)
 
@@ -51,7 +51,7 @@ def budget_row(scores: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray) -> di
 
 def paired_budget_differences(
     scores_a: np.ndarray, scores_b: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray, n_boot: int = 10_000
-) -> dict[str, dict[str, object]]:
+) -> dict[str, BootstrapCI]:
     """Mean and paired-bootstrap CI of F1(a) - F1(b) at every exact budget (decisions fixed)."""
     served_a = served_at_budgets(scores_a, llm_f1, rag_f1)
     served_b = served_at_budgets(scores_b, llm_f1, rag_f1)
@@ -80,7 +80,7 @@ def seed_budget_summary(
     time and averaged over the resampled rows.
     """
     seeds = sorted(served_a)
-    out = {}
+    out: dict[str, dict[str, object]] = {}
     for k in keys:
         summary = seed_bootstrap_summary(
             {s: served_a[s][k] - served_b[s][k] for s in seeds}, chunk=500, reducer="gather_rows"

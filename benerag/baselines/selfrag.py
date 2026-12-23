@@ -115,7 +115,10 @@ class SelfRAGEngine:
             raise ValueError(f"unknown prompt style {style!r}")
         self.torch, self.style = torch, style
         self.device = torch.device(device)
-        self.tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
+        tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
+        if tokenizer is None:
+            raise RuntimeError(f"Could not load tokenizer for {MODEL_NAME}")
+        self.tokenizer = tokenizer
         self.model = AutoModelForCausalLM.from_pretrained(
             MODEL_NAME,
             revision=MODEL_REVISION,
@@ -130,7 +133,7 @@ class SelfRAGEngine:
 
     def _token_ids(self, token: str) -> list[int]:
         token_id = self.tokenizer.convert_tokens_to_ids(token)
-        if token_id is not None and token_id != self.tokenizer.unk_token_id:
+        if token_id is not None and not isinstance(token_id, list) and token_id != self.tokenizer.unk_token_id:
             return [int(token_id)]
         ids = self.tokenizer.encode(token, add_special_tokens=False)
         if not ids:
@@ -187,6 +190,8 @@ class SelfRAGEngine:
                 **encoded, do_sample=False, max_new_tokens=max_new_tokens, pad_token_id=self.tokenizer.eos_token_id
             )
         raw = self.tokenizer.decode(output[0][encoded["input_ids"].shape[1] :], skip_special_tokens=True)
+        if not isinstance(raw, str):
+            raise RuntimeError("Expected a single Self-RAG answer")
         return clean_generation(raw)
 
 

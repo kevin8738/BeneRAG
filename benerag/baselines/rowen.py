@@ -130,8 +130,12 @@ class RowenGenerator:
             self._call(messages[i : i + MAX_SEQUENCES], self.settings(do_sample, max_new_tokens), max_new_tokens)
             for i in range(0, len(messages), MAX_SEQUENCES)
         ]
-        texts, n_in, n_out, capped = ([x for part in parts for x in part[j]] for j in range(4))
-        return texts, n_in, n_out, capped
+        return (
+            [text for part in parts for text in part[0]],
+            [count for part in parts for count in part[1]],
+            [count for part in parts for count in part[2]],
+            [hit for part in parts for hit in part[3]],
+        )
 
     def _call(
         self, messages: Sequence[Messages], kwargs: dict[str, Any], max_new_tokens: int

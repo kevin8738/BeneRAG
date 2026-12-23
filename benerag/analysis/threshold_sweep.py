@@ -15,17 +15,20 @@ from benerag.metrics import u_call
 SWEEP_GRID = np.round(np.arange(0.0, 1.001, 0.01), 3)
 ALPHAS = (0.05, 0.1, 0.2)
 
+# The serialized report has scalar metrics, one row per requested alpha and the full sweep curve.
+SweepReport = dict[str, float | dict[str, float] | dict[str, list[float]]]
+
 
 def threshold_sweep(
     test_scores: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray, tau_star: float, alphas: Sequence[float] = ALPHAS
-) -> dict[str, object]:
+) -> SweepReport:
     """F1 / RR curve over the sweep grid, the selected operating point, the sweep peak and the alpha table."""
     rr = np.array([(test_scores > t).mean() for t in SWEEP_GRID])
     f1 = np.array([np.where(test_scores > t, rag_f1, llm_f1).mean() for t in SWEEP_GRID])
     use = test_scores > tau_star
     peak = int(np.argmax(f1))
     star = int(np.round(tau_star * 100))
-    out: dict[str, object] = {
+    out: SweepReport = {
         "always_llm_F1": float(llm_f1.mean()),
         "always_rag_F1": float(rag_f1.mean()),
         "tau_star": float(round(tau_star, 4)),

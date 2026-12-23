@@ -44,9 +44,13 @@ def test_threshold_sweep_alpha_table():
     rng = np.random.default_rng(3)
     llm, rag = rng.random(200), rng.random(200)
     sweep = threshold_sweep((rag - llm) / 2 + 0.5, llm, rag, 0.57)
-    assert len(sweep["curve"]["tau"]) == 101
-    assert sweep["alpha_0.1"]["best_U_call"] >= sweep["alpha_0.1"]["U_call_at_tau_star"]
-    assert sweep["peak_F1"] == max(sweep["curve"]["f1"])
+    curve, row = sweep["curve"], sweep["alpha_0.1"]
+    assert isinstance(curve, dict) and isinstance(row, dict)
+    tau, f1 = curve["tau"], curve["f1"]
+    best, selected = row["best_U_call"], row["U_call_at_tau_star"]
+    assert isinstance(tau, list) and len(tau) == 101
+    assert isinstance(best, float) and isinstance(selected, float) and best >= selected
+    assert isinstance(f1, list) and sweep["peak_F1"] == max(f1)
 
 
 def test_supervision_diagnostics_rows(tmp_path):

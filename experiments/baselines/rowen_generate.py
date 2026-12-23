@@ -18,6 +18,8 @@ import argparse
 import time
 from pathlib import Path
 
+import numpy as np
+
 from benerag.baselines import rowen
 from benerag.baselines.generator import SEED_BASE
 from benerag.io import append_records, expand_paths, read_records, read_table, write_table
@@ -47,7 +49,7 @@ def questions_path(args: argparse.Namespace) -> Path:
 
 def prepare(args: argparse.Namespace) -> None:
     questions = split_questions(args.merged, args.split_file, "test")
-    questions.insert(0, "order", range(len(questions)))
+    questions.insert(0, "order", np.arange(len(questions)))
     questions.insert(3, "split", "test")
     write_table(questions_path(args), questions[["order", "qid", "dataset", "split", "question"]])
     print(f"{len(questions)} test questions -> {questions_path(args)}")

@@ -35,6 +35,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from functools import lru_cache
 from pathlib import Path
+from typing import NotRequired, TypedDict, cast
 
 import numpy as np
 import pandas as pd
@@ -44,6 +45,8 @@ from benerag.analysis.errors import (
     ERROR_TYPES,
     HARMFUL,
     MISSED,
+    SOURCE_COLUMNS,
+    RoundedCI,
     contains,
     error_masks,
     first_three_majority,
@@ -82,7 +85,17 @@ N_SAMPLES = 5
 
 
 # ----------------------------------------------------------------------------- case frame
-def case_rows(items: Iterable[Mapping[str, object]], contexts: Mapping[str, str]) -> tuple[pd.DataFrame, float]:
+class CaseItem(TypedDict):
+    qid: str
+    dataset: str
+    gold: Sequence[str]
+    samples: Sequence[str]
+    y0: float
+    y1: float
+    a1: str
+
+
+def case_rows(items: Iterable[CaseItem], contexts: Mapping[str, str]) -> tuple[pd.DataFrame, float]:
     """Per-question case frame and the largest |F1 rescoring - stored F1| of a0 and a1.
 
     Each item has qid, dataset, gold (aliases), samples (five no-retrieval samples), y0, y1 and a1.
@@ -239,9 +252,19 @@ def contribution_specs(
     ]
 
 
+class Contribution(TypedDict):
+    error: str
+    row: str
+    router: int
+    fc_matched: int
+    count_diff: int
+    count_diff_ci95: list[int]
+    F1_advantage: RoundedCI
+
+
 def contribution_table(
     specs: Sequence[tuple[str, str, np.ndarray, bool]], errors: Mapping[str, tuple], y0: np.ndarray, y1: np.ndarray
-) -> tuple[list[dict[str, object]], float]:
+) -> tuple[list[Contribution], float]:
     """Router and F-C error counts per row, count difference and F1 contribution with paired CIs.
 
     Returns the rows and the sum of the contributions of the partition rows.
@@ -258,7 +281,7 @@ def contribution_table(
         if part:
             partition += float(((ic - ib) * loss[kind]).mean())
     cis = paired_cis(diffs)
-    rows = []
+    rows: list[Contribution] = []
     for i, (kind, name, _sel, _part) in enumerate(specs):
         ib, ic = parts[i]
         count = cis[f"count{i}"]
@@ -290,7 +313,7 @@ def by_dataset_table(
     out = {}
     for name in sorted(set(datasets)):
         sel = datasets == name
-        entry = {"n": int(sel.sum())}
+        entry: dict[str, object] = {"n": int(sel.sum())}
         for policy in POLICIES:
             harmful, missed = errors[policy]
             entry[policy] = {
@@ -306,12 +329,32 @@ def by_dataset_table(
 
 
 # ----------------------------------------------------------------------------- taxonomy of one generator
+class PolicyComparison(TypedDict):
+    rows: list[Contribution]
+    sub_margin_skips_F1_advantage: RoundedCI
+    total_F1_difference: RoundedCI
+
+
+class TaxonomyResult(TypedDict):
+    matched_k: int
+    RR: float
+    policy_F1: dict[str, float]
+    eligible: dict[str, int]
+    distributions: dict[str, dict[str, object]]
+    router_minus_fc: PolicyComparison
+    partition_identity_abs_error: float
+    by_dataset: dict[str, object]
+    sub_margin_exact: float
+    rescoring_max_abs_error: NotRequired[float]
+    largest_positive_contribution: NotRequired[str]
+
+
 def taxonomy(
     cases: pd.DataFrame,
     provenance: Mapping[str, Sequence[tuple[bool, str]]],
     use_router: np.ndarray,
     fc_scores: np.ndarray,
-) -> tuple[dict[str, object], pd.DataFrame]:
+) -> tuple[TaxonomyResult, pd.DataFrame]:
     """Router vs F-C at the router's retrieval count: counts, subtype contributions and the case frame."""
     cases = cases.copy()
     y0, y1 = cases.y0.to_numpy(), cases.y1.to_numpy()
@@ -359,7 +402,9 @@ def taxonomy(
         return float(np.where(mask, y1, y0).mean())
 
     k = cases.n_samples_correct.to_numpy()
-    result = {
+    delta = y1 - y0
+    ub, uc = use[ROUTER].astype(int), use[FC].astype(int)
+    result: TaxonomyResult = {
         "matched_k": int(use[ROUTER].sum()),
         "RR": round(float(use[ROUTER].mean()), 4),
         "policy_F1": {
@@ -382,10 +427,8 @@ def taxonomy(
         },
         "partition_identity_abs_error": identity,
         "by_dataset": by_dataset_table(cases.dataset.to_numpy(), labels, errors, total_vec, y0, y1),
+        "sub_margin_exact": float(((ub - uc) * delta * ((delta > 0) & (delta <= BENEFIT_EPS))).mean()),
     }
-    delta = y1 - y0
-    ub, uc = use[ROUTER].astype(int), use[FC].astype(int)
-    result["sub_margin_exact"] = float(((ub - uc) * delta * ((delta > 0) & (delta <= BENEFIT_EPS))).mean())
     for kind in ERROR_TYPES:
         cases[f"{kind}_cat"], cases[f"{kind}_sub"] = labels[kind], labels[f"{kind}_sub"]
     cases["conflict_uncertain_short_answer"] = labels["conflict_uncertain_short_answer"]
@@ -455,7 +498,7 @@ def exact_contributions(cases: pd.DataFrame) -> list[float]:
     return [float(EXACT_TERMS[kind](cases, category, sub)) for _label, kind, category, sub in EXACT_ROWS]
 
 
-def matched_rate_row(cases: pd.DataFrame, result: Mapping[str, object]) -> dict[str, object]:
+def matched_rate_row(cases: pd.DataFrame, result: TaxonomyResult) -> dict[str, object]:
     """Branch F1, router RR / F1, F-C F1 at the matched count and router - F-C (CI from the taxonomy result)."""
     y0, y1 = cases.y0.astype(float).to_numpy(), cases.y1.astype(float).to_numpy()
     _, ub, uc = _policy_arrays(cases)
@@ -490,7 +533,7 @@ CONTRIBUTION_LABELS = (
 )
 
 
-def largest_positive_contribution(result: Mapping[str, object]) -> str:
+def largest_positive_contribution(result: TaxonomyResult) -> str:
     """Label of the subtype with the largest (four-decimal) F1 contribution (the largest positive contribution per
     generator of Section 4.3); the first one wins ties."""
     rows = {(r["error"], r["row"]): r for r in result["router_minus_fc"]["rows"]}
@@ -523,9 +566,18 @@ class GeneratorSpec:
     @classmethod
     def from_dict(cls, name: str, spec: Mapping[str, object]) -> GeneratorSpec:
         """Spec from a JSON mapping; unknown keys are ignored."""
-        known = {k: v for k, v in spec.items() if k in {f.name for f in fields(cls)} and k != "name"}
-        known["scores"], known["fc_scores"] = tuple(spec["scores"]), tuple(spec["fc_scores"])
-        return cls(name=name, **known)
+
+        def score_column(key: str) -> tuple[str, str]:
+            pair = spec[key]
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not all(isinstance(v, str) for v in pair):
+                raise ValueError(f"{name}: {key} must contain a file path and a column name")
+            return pair[0], pair[1]
+
+        result = cls(name=name, scores=score_column("scores"), fc_scores=score_column("fc_scores"))
+        for field in fields(cls):
+            if field.name not in {"name", "scores", "fc_scores"} and field.name in spec:
+                setattr(result, field.name, spec[field.name])
+        return result
 
 
 TEXT_DTYPES = {c: str for c in ("qid", "dataset", "question", "gold_answers", "llm_answers", "rag_answer")}
@@ -536,18 +588,21 @@ def read_branch_rows(
 ) -> pd.DataFrame:
     """Rows of a (large) branch-output CSV for ``qids``, text columns read verbatim, indexed by qid."""
     want = set(qids)
-    dtypes = {c: str for c in columns if c in TEXT_DTYPES}
+    text_columns = [c for c in columns if c in TEXT_DTYPES]
     parts = [
         chunk[chunk.qid.isin(want)]
-        for chunk in pd.read_csv(path, usecols=list(columns), dtype=dtypes, keep_default_na=False, chunksize=chunksize)
+        for chunk in pd.read_csv(
+            path,
+            usecols=pd.Index(columns),
+            dtype=dict.fromkeys(text_columns, str),
+            keep_default_na=False,
+            chunksize=chunksize,
+        )
     ]
     rows = pd.concat(parts, ignore_index=True)
     if not rows.qid.is_unique or set(rows.qid) != want:
         raise ValueError(f"{path} does not cover the {len(want)} requested questions exactly once")
     return rows.set_index("qid").loc[list(qids)]
-
-
-SOURCE_COLUMNS = ("qid", "dataset", "question", "gold_answers", "llm_answers", "rag_answer", "llm_f1", "rag_f1")
 
 
 def source_rows(
@@ -584,12 +639,15 @@ def _outcome_table(path: str | Path, qids: Sequence[str]) -> pd.DataFrame:
     return read_table(path).set_index("qid").loc[list(qids)]
 
 
-def _branch_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[dict]:
-    rows = read_branch_rows(
-        spec.branch_table,
-        qids,
-        ["qid", "dataset", "question", "gold_answers", "llm_answers", "rag_answer", "llm_f1", "rag_f1"],
-    )
+def _qid_rows(frame: pd.DataFrame) -> Iterable[tuple[str, pd.Series]]:
+    # Both loaders select their string qid index in the requested order.
+    return cast(Iterable[tuple[str, pd.Series]], frame.iterrows())
+
+
+def _branch_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[CaseItem]:
+    if spec.branch_table is None:
+        raise ValueError(f"{spec.name}: missing branch table")
+    rows = read_branch_rows(spec.branch_table, qids, SOURCE_COLUMNS)
     if spec.outcomes:
         outcomes = _outcome_table(spec.outcomes, qids)
         if not (outcomes.dataset.to_numpy() == rows.dataset.to_numpy()).all():
@@ -605,7 +663,7 @@ def _branch_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[dict]:
             "y1": float(r.rag_f1),
             "a1": r.rag_answer,
         }
-        for q, r in rows.iterrows()
+        for q, r in _qid_rows(rows)
     ]
 
 
@@ -614,13 +672,23 @@ def _gold_column(path: str, qids: tuple[str, ...]) -> pd.Series:
     return read_branch_rows(path, qids, ["qid", "gold_answers"]).gold_answers
 
 
-def _extra_samples(record: Mapping[str, object]) -> list:
+def _extra_samples(record: Mapping[str, Sequence[str]]) -> list[str]:
     """Samples 4-5 of a target (API records ``samples_4_5``, local generation records ``samples``)."""
     return list(record["samples_4_5"] if "samples_4_5" in record else record["samples"])
 
 
-def _observation_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[dict]:
-    gold = _gold_column(str(spec.gold), tuple(qids))
+def _observation_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[CaseItem]:
+    if (
+        spec.gold is None
+        or spec.outcomes is None
+        or spec.samples is None
+        or spec.rag_answers is None
+        or spec.extra_samples is None
+    ):
+        raise ValueError(
+            f"{spec.name}: observation inputs require gold, outcomes, samples, rag_answers and extra_samples"
+        )
+    gold = _gold_column(spec.gold, tuple(qids))
     outcomes = _outcome_table(spec.outcomes, qids)
     samples, rag = read_test_jsonl(spec.samples), read_test_jsonl(spec.rag_answers)
     extra = read_test_jsonl(spec.extra_samples)
@@ -634,17 +702,17 @@ def _observation_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[dict]:
             "y1": float(r.rag_f1),
             "a1": rag[q]["answer"],
         }
-        for q, r in outcomes.iterrows()
+        for q, r in _qid_rows(outcomes)
     ]
 
 
-ITEM_LOADERS: dict[str, Callable[[GeneratorSpec, Sequence[str]], list[dict]]] = {
+ITEM_LOADERS: dict[str, Callable[[GeneratorSpec, Sequence[str]], list[CaseItem]]] = {
     "branch_table": _branch_items,
     "observations": _observation_items,
 }
 
 
-def generator_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[dict]:
+def generator_items(spec: GeneratorSpec, qids: Sequence[str]) -> list[CaseItem]:
     """Per-question inputs of ``case_rows`` for one generator, in ``qids`` order."""
     return ITEM_LOADERS["branch_table" if spec.branch_table else "observations"](spec, qids)
 

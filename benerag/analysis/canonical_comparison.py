@@ -14,13 +14,14 @@ of Appendix D.3) are question-level paired bootstraps (B = 10,000, seed 42).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import TypedDict
 
 import numpy as np
 
 from benerag.baselines.evaluation import BaselineResult, gain_columns, paired_gains
 from benerag.metrics import UTILITY_ALPHA, u_call
 from benerag.router.frame import SOURCE_DATASETS
-from benerag.stats import CI_PERCENTILES, bootstrap_index_stream
+from benerag.stats import CI_PERCENTILES, BootstrapCI, bootstrap_index_stream
 
 METHOD_LABELS = {
     "always_llm": "Always LLM",
@@ -55,6 +56,15 @@ def pooled_rows(items: Items, alpha: float = UTILITY_ALPHA) -> dict[str, dict[st
     }
 
 
+class DatasetRow(TypedDict):
+    n: int
+    f1: float
+    rr: float
+    u: float
+    f1_ci: list[float]
+    u_ci: list[float]
+
+
 def per_dataset_rows(
     items: Items,
     datasets: np.ndarray,
@@ -62,12 +72,12 @@ def per_dataset_rows(
     seed: int = 42,
     alpha: float = UTILITY_ALPHA,
     names: Sequence[str] = FIGURE_METHODS,
-) -> dict[str, dict[str, dict]]:
+) -> dict[str, dict[str, DatasetRow]]:
     """Per-dataset F1 / RR / U_call with question-bootstrap CIs (Figure 3, Table D.2; one generator for all
     datasets, in order)."""
     rng = np.random.default_rng(seed)
     present = [m for m in names if m in items]
-    out = {}
+    out: dict[str, dict[str, DatasetRow]] = {}
     for ds in SOURCE_DATASETS:
         mask = datasets == ds
         n = int(mask.sum())
@@ -97,7 +107,7 @@ def benerag_gains(
     results: Mapping[str, BaselineResult],
     datasets: np.ndarray,
     policies: Mapping[str, Sequence[str]] = GAIN_POLICIES,
-) -> dict[str, dict]:
+) -> dict[str, dict[str, BootstrapCI]]:
     """F1 gains of Appendix D.3: paired bootstrap of BeneRAG minus each listed policy, pooled or on one dataset."""
     out = {}
     for scope, names in policies.items():
@@ -109,7 +119,17 @@ def benerag_gains(
     return out
 
 
-def comparison_report(results: Mapping[str, BaselineResult], benerag: BaselineResult, datasets: np.ndarray) -> dict:
+class ComparisonReport(TypedDict):
+    n: int
+    thresholds: dict[str, float]
+    pooled: dict[str, dict[str, float]]
+    per_dataset: dict[str, dict[str, DatasetRow]]
+    gains: dict[str, dict[str, BootstrapCI]]
+
+
+def comparison_report(
+    results: Mapping[str, BaselineResult], benerag: BaselineResult, datasets: np.ndarray
+) -> ComparisonReport:
     """Table D.1 rows of every policy, Figure 3 / Table D.2 per-dataset rows and the gains of Appendix D.3."""
     every = {**results, "benerag": benerag}
     items = policy_items(every)
@@ -122,7 +142,7 @@ def comparison_report(results: Mapping[str, BaselineResult], benerag: BaselineRe
     }
 
 
-def figure_data(report: Mapping[str, object]) -> dict:
+def figure_data(report: ComparisonReport) -> dict:
     """Input of Figure 3: the per-dataset rows, the pooled rows of the plotted methods and the thresholds."""
     pooled = report["pooled"]
     return {

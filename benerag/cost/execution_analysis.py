@@ -76,7 +76,7 @@ def method_summary(group: pd.DataFrame) -> dict:
 
 def summarize(records: pd.DataFrame) -> dict[str, dict]:
     """Per-method summaries of scored records."""
-    return {method: method_summary(group) for method, group in records.groupby("method")}
+    return {str(method): method_summary(group) for method, group in records.groupby("method")}
 
 
 def paired_difference(records: pd.DataFrame, other: str, reference: str = REFERENCE) -> dict[str, dict]:

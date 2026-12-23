@@ -8,18 +8,29 @@ test questions with shared replicates (B = 10,000, ``default_rng(42)``, bootstra
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 import numpy as np
 import pandas as pd
 
 from benerag.metrics import per_question_utility
 from benerag.policy import select_threshold
 from benerag.router.frame import SOURCE_DATASETS
-from benerag.stats import bootstrap_means, percentile_ci
+from benerag.stats import BootstrapCI, bootstrap_means, percentile_ci
+
+
+class ThresholdComparison(TypedDict):
+    tau_pooled: float
+    tau_dataset: dict[str, float]
+    RR_pooled: float
+    RR_dataset: float
+    dF1: BootstrapCI
+    dU_call: BootstrapCI
 
 
 def per_dataset_threshold(
     val_scores: np.ndarray, test_scores: np.ndarray, val: pd.DataFrame, test: pd.DataFrame
-) -> dict[str, object]:
+) -> ThresholdComparison:
     """Pooled and dataset-specific taus of one router, the test RR of both policies and the paired F1 and U_call
     differences with their CIs."""
     vds, tds = val["dataset"].to_numpy(str), test["dataset"].to_numpy(str)
@@ -39,13 +50,15 @@ def per_dataset_threshold(
         "dU_call": per_question_utility(f1_dataset, use_dataset) - per_question_utility(f1_pooled, use_pooled),
     }
     replicates = bootstrap_means(np.column_stack(list(diffs.values())), reducer="counts")
+    intervals: dict[str, BootstrapCI] = {
+        name: {"mean": float(values.mean()), "ci95": percentile_ci(replicates[:, j])}
+        for j, (name, values) in enumerate(diffs.items())
+    }
     return {
         "tau_pooled": round(tau_pooled, 2),
         "tau_dataset": tau_dataset,
         "RR_pooled": float(use_pooled.mean()),
         "RR_dataset": float(use_dataset.mean()),
-        **{
-            name: {"mean": float(values.mean()), "ci95": percentile_ci(replicates[:, j])}
-            for j, (name, values) in enumerate(diffs.items())
-        },
+        "dF1": intervals["dF1"],
+        "dU_call": intervals["dU_call"],
     }

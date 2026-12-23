@@ -87,15 +87,14 @@ def question_pools(args: argparse.Namespace) -> list[tuple[str, str, pd.DataFram
 def write_questions(pools: list[tuple[str, str, pd.DataFrame]], out: Path) -> None:
     questions, golds = [], []
     for pool, role, rows in pools:
-        for i, row in enumerate(rows.itertuples(index=False)):
-            questions.append(
-                {"pool": pool, "role": role, "index": i, "qid": str(row.qid), "question": str(row.question)}
-            )
+        records = zip(rows["qid"], rows["question"], rows["gold_answers"], strict=True)
+        for i, (qid, question, gold) in enumerate(records):
+            questions.append({"pool": pool, "role": role, "index": i, "qid": str(qid), "question": str(question)})
             golds.append(
                 {
-                    "qid": str(row.qid),
+                    "qid": str(qid),
                     "pool": pool,
-                    "gold_answers": [str(g) for g in parse_gold_answers(row.gold_answers)],
+                    "gold_answers": [str(g) for g in parse_gold_answers(gold)],
                 }
             )
     write_jsonl(out / "questions.jsonl", questions)
@@ -127,14 +126,14 @@ def operating_points(args: argparse.Namespace) -> dict:
         ("qb", args.qb_checkpoint, args.qb_val_scores),
     ):
         scores = read_scores(scores_path, val["qid"])
-        point = protocol.paper_threshold(scores, val["llm_f1"].to_numpy(float), val["rag_f1"].to_numpy(float))
-        point.update(
-            checkpoint=str(checkpoint),
-            checkpoint_sha256=sha256_file(checkpoint),
-            val_scores=str(scores_path),
-            val_scores_sha256=sha256_file(scores_path),
-            router_input=ROUTER_INPUTS[name],
-        )
+        point: dict[str, float | str | dict] = {
+            **protocol.paper_threshold(scores, val["llm_f1"].to_numpy(float), val["rag_f1"].to_numpy(float)),
+            "checkpoint": str(checkpoint),
+            "checkpoint_sha256": sha256_file(checkpoint),
+            "val_scores": str(scores_path),
+            "val_scores_sha256": sha256_file(scores_path),
+            "router_input": ROUTER_INPUTS[name],
+        }
         if len(picks):
             texts = restrict_texts(val["text"].to_numpy()[picks].tolist(), ROUTER_INPUTS[name])
             point["cpu_check"] = router_check(checkpoint, texts, scores[picks])

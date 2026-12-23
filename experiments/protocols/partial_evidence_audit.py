@@ -70,7 +70,7 @@ def bounds(args: argparse.Namespace, replayed: pd.DataFrame) -> dict[str, object
     test = outcomes["test"]
     router = ScoreSource.parse(args.router)
     tau = frozen_thresholds({router.name: router}, outcomes["val"])[router.name]
-    hotpot = test.dataset == "hotpot_qa"
+    hotpot = test.dataset_mask("hotpot_qa")
     qids = [q for q, h in zip(test.qids, hotpot, strict=True) if h]
     rag_by_qid = answer_scores(read_table(args.answers), read_gold(args.corpus))
     rag = np.array([rag_by_qid[q] for q in qids])

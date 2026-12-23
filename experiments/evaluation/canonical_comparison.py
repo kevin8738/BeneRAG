@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from benerag.analysis.canonical_comparison import comparison_report, figure_data
+from benerag.analysis.canonical_comparison import ComparisonReport, comparison_report, figure_data
 from benerag.analysis.reporting import markdown_table, write_result
 from benerag.analysis.sources import add_input_arguments, registry_from_args
 from benerag.baselines.canonical import (
@@ -57,7 +57,7 @@ def parse_args() -> argparse.Namespace:
     return ap.parse_args()
 
 
-def report_lines(report: dict) -> list[str]:
+def report_lines(report: ComparisonReport) -> list[str]:
     """Markdown tables of Table D.1, Table D.2 and the gains paragraph."""
     lines = ["## Pooled (Table D.1)", ""]
     lines += markdown_table(

@@ -101,6 +101,26 @@ def test_rowen_measured_overhead():
     assert rowen.measured_overhead([{"tokens": tokens}]) == (18.0, 14.0)
 
 
+def test_rowen_batch_keeps_outputs_aligned_across_calls(monkeypatch):
+    generator = object.__new__(rowen.RowenGenerator)
+    monkeypatch.setattr(generator, "settings", lambda *_: {})
+    monkeypatch.setattr(rowen, "MAX_SEQUENCES", 2)
+
+    def generate(messages, kwargs, limit):
+        texts = [m[0]["content"] for m in messages]
+        return texts, [len(t) for t in texts], [limit] * len(texts), [len(t) == limit for t in texts]
+
+    monkeypatch.setattr(generator, "_call", generate)
+    inputs = [[{"role": "user", "content": t}] for t in ("a", "bb", "ccc")]
+    assert generator.batch(inputs, do_sample=False, max_new_tokens=2) == (
+        ["a", "bb", "ccc"],
+        [1, 2, 3],
+        [2, 2, 2],
+        [False, True, False],
+    )
+    assert generator.batch([], do_sample=False, max_new_tokens=2) == ([], [], [], [])
+
+
 def test_rowen_batches_of_a_shard():
     assert rowen.batch_indices(50, shard=1, num_shards=2) == [1, 3]
     assert rowen.batch_indices(50, shard=0, num_shards=1) == [0, 1, 2, 3, 4]

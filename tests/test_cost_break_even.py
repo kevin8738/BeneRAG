@@ -20,6 +20,7 @@ def test_break_even_charge_equalizes_costs():
     assert result.cost_policy == pytest.approx(h + 0.8 * g)
     assert result.charge == pytest.approx((h + 0.8 * g - g) / 0.2)
     c = result.charge
+    assert c is not None
     assert result.cost_policy + result.rr * c == pytest.approx(result.cost_rag + c)
     assert break_even.BreakEven(200.0, 140.0, 1.0).charge is None
 

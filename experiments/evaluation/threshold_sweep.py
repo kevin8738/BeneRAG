@@ -39,9 +39,13 @@ def main() -> None:
         f"sweep peak F1 {sweep['peak_F1']:.4f} at RR {sweep['peak_RR']:.4f} (tau {sweep['peak_tau']}).",
         "",
     ]
-    lines += markdown_table(
-        ["alpha", "best tau", "best U_call", "U_call at tau*"], [[a, *sweep[f"alpha_{a:g}"].values()] for a in ALPHAS]
-    )
+    rows = []
+    for alpha in ALPHAS:
+        row = sweep[f"alpha_{alpha:g}"]
+        if not isinstance(row, dict):
+            raise TypeError(f"expected a sweep row for alpha={alpha}")
+        rows.append([alpha, *row.values()])
+    lines += markdown_table(["alpha", "best tau", "best U_call", "U_call at tau*"], rows)
     write_result(args.out_dir, "threshold_sweep", {"router": stem, **sweep}, "Decision-threshold sweep", lines)
 
 

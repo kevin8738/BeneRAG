@@ -31,8 +31,9 @@ POOL_COLUMNS = ("qid", "dataset", "question", "source_document")
 
 def read_source_questions(path: str | Path, columns: Sequence[str] = SOURCE_COLUMNS) -> pd.DataFrame:
     """Columns of the source question table in corpus order, every cell read verbatim as a string."""
-    frame = pd.read_csv(path, usecols=list(columns), keep_default_na=False, dtype=str)
-    return frame[list(columns)]
+    names = pd.Index(columns)
+    frame = pd.read_csv(path, usecols=names, keep_default_na=False, dtype=str)
+    return frame[names]
 
 
 def split_rows(corpus: pd.DataFrame, split: Mapping[str, str]) -> pd.DataFrame:
@@ -58,8 +59,9 @@ def source_inputs(corpus: pd.DataFrame, split: Mapping[str, str], contexts: Mapp
 
 def read_split_labels(path: str | Path) -> pd.DataFrame:
     """``qid`` and the binary benefit label ``y_benefit`` that stratifies the canonical split, in corpus order."""
-    frame = pd.read_csv(path, usecols=["qid", "y_benefit"], dtype={"qid": str})
-    return frame[["qid", "y_benefit"]]
+    names = pd.Index(["qid", "y_benefit"])
+    frame = pd.read_csv(path, usecols=names, dtype={"qid": str})
+    return frame[names]
 
 
 def stratified_split(
@@ -78,7 +80,7 @@ def stratified_split(
     if len(test) > test_size:
         _, test = train_test_split(test, test_size=test_size, random_state=seed, stratify=test[label])
     rows = [(q, name) for name, part in zip(SPLIT_ORDER, (train, val, test), strict=True) for q in part["qid"]]
-    return pd.DataFrame(sorted(rows), columns=["qid", "split"])
+    return pd.DataFrame(sorted(rows), columns=pd.Index(["qid", "split"]))
 
 
 def write_split(path: str | Path, split: pd.DataFrame) -> Path:

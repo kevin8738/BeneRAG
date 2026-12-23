@@ -5,6 +5,7 @@ import pytest
 from benerag.data.corpus import (
     dataset_composition,
     read_source_questions,
+    read_split_labels,
     source_inputs,
     split_rows,
     stratified_split,
@@ -33,6 +34,14 @@ def test_source_questions_are_read_verbatim(tmp_path):
     read = read_source_questions(tmp_path / "q.csv")
     assert read.equals(table)
     assert read_source_questions(tmp_path / "q.csv", ["question", "qid"]).columns.tolist() == ["question", "qid"]
+
+
+def test_split_labels_keep_qids_and_ignore_unrelated_columns(tmp_path):
+    path = tmp_path / "labels.csv"
+    path.write_text("y_benefit,unused,qid\n1,x,003\n0,y,001\n", encoding="utf-8")
+    labels = read_split_labels(path)
+    assert list(labels.columns) == ["qid", "y_benefit"]
+    assert labels.to_dict("list") == {"qid": ["003", "001"], "y_benefit": [1, 0]}
 
 
 def test_split_rows_keep_corpus_order_and_need_every_split_question(tmp_path):

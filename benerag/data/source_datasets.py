@@ -111,7 +111,7 @@ def source_records(loader: Loader, sources: Iterable[SourceDataset] = SOURCES) -
 
 def source_question_table(loader: Loader) -> pd.DataFrame:
     """The source question table (``SOURCE_COLUMNS``), 229,021 rows in corpus order."""
-    return pd.DataFrame(list(source_records(loader)), columns=list(SOURCE_COLUMNS))
+    return pd.DataFrame(list(source_records(loader)), columns=pd.Index(SOURCE_COLUMNS))
 
 
 def supporting_titles(example: dict) -> list[str]:

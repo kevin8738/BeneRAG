@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import NotRequired, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -19,7 +20,7 @@ import pandas as pd
 from benerag.io import ScoreSource
 from benerag.metrics import UTILITY_ALPHA, auroc
 from benerag.policy import BUDGETS, TIE_SEED, budget_label, exact_budget_masks, select_threshold
-from benerag.stats import paired_bootstrap_ci
+from benerag.stats import BootstrapCI, paired_bootstrap_ci
 
 
 @dataclass
@@ -43,6 +44,12 @@ class SplitOutcomes:
             dataset=frame["dataset"].to_numpy() if "dataset" in frame else None,
         )
 
+    def dataset_mask(self, name: str) -> np.ndarray:
+        """Select questions from a named dataset when the frame provides dataset labels."""
+        if self.dataset is None:
+            raise ValueError("dataset labels are required for this comparison")
+        return self.dataset == name
+
     def subset(self, mask: np.ndarray) -> SplitOutcomes:
         """Outcomes of the masked questions."""
         benefit = None if self.benefit is None else self.benefit[mask]
@@ -50,6 +57,40 @@ class SplitOutcomes:
         return SplitOutcomes(
             [q for q, m in zip(self.qids, mask, strict=True) if m], self.llm[mask], self.rag[mask], benefit, dataset
         )
+
+
+class Metrics(TypedDict):
+    F1: float
+    RR: float
+    U_call: float
+
+
+class PolicyMetrics(Metrics):
+    n_invoke: int
+
+
+class PolicyRow(Metrics):
+    row: str
+    kind: NotRequired[str]
+    tau: NotRequired[float | None]
+    AUROC: NotRequired[float]
+    n_invoke: NotRequired[int]
+    retrained_minus_this: NotRequired[BootstrapCI]
+
+
+class OperatingPoint(PolicyMetrics):
+    tau: float | None
+    dF1_vs_RAG: BootstrapCI
+    dU_call_vs_RAG: BootstrapCI
+
+
+class RouterMetrics(PolicyMetrics):
+    dF1_vs_RAG: float
+
+
+# Each router adds a column named by the caller to the fixed condition fields.
+ConditionRow = dict[str, str | float | RouterMetrics]
+Differences = dict[str, dict[str, BootstrapCI]]
 
 
 @dataclass
@@ -63,7 +104,13 @@ class Policy:
     tau: float | None = None
     scores: np.ndarray | None = None
 
-    def metrics(self, alpha: float = UTILITY_ALPHA) -> dict[str, float]:
+    def require_scores(self) -> np.ndarray:
+        """Raw routing scores for ranking under a different retrieval budget."""
+        if self.scores is None:
+            raise ValueError(f"{self.label} requires routing scores for ranking")
+        return self.scores
+
+    def metrics(self, alpha: float = UTILITY_ALPHA) -> PolicyMetrics:
         """F1, retrieval rate, U_call and number of retrieval calls."""
         f1, rr = float(self.served.mean()), float(self.decisions.mean())
         return {"F1": f1, "RR": rr, "U_call": f1 - alpha * rr, "n_invoke": int(self.decisions.sum())}
@@ -92,21 +139,21 @@ def rate_matched_decisions(scores: np.ndarray, k: int, seed: int = TIE_SEED) -> 
     return decisions
 
 
-def paired_ci(diff: np.ndarray) -> dict[str, object]:
+def paired_ci(diff: np.ndarray) -> BootstrapCI:
     """Mean and paired-bootstrap 95% CI of a per-question difference."""
     return paired_bootstrap_ci({"d": diff})["d"]
 
 
-def policy_row(policy: Policy, outcomes: SplitOutcomes) -> dict[str, object]:
+def policy_row(policy: Policy, outcomes: SplitOutcomes) -> PolicyRow:
     """Table row of a policy: tau, benefit AUROC on the protocol benefit label, F1 / RR / U_call."""
-    row: dict[str, object] = {"row": policy.label, "kind": policy.kind, "tau": policy.tau, **policy.metrics()}
+    row: PolicyRow = {"row": policy.label, "kind": policy.kind, "tau": policy.tau, **policy.metrics()}
     labels = outcomes.benefit
     if policy.scores is not None and labels is not None and 0 < labels.sum() < len(labels):
         row["AUROC"] = auroc(labels, policy.scores)
     return row
 
 
-def fixed_rows(outcomes: SplitOutcomes, alpha: float = UTILITY_ALPHA) -> list[dict[str, object]]:
+def fixed_rows(outcomes: SplitOutcomes, alpha: float = UTILITY_ALPHA) -> list[PolicyRow]:
     """Always LLM and Always RAG rows."""
     llm, rag = float(outcomes.llm.mean()), float(outcomes.rag.mean())
     return [
@@ -129,14 +176,14 @@ def frozen_condition_table(
     test: SplitOutcomes,
     routers: Mapping[str, tuple[np.ndarray, float]],
     alpha: float = UTILITY_ALPHA,
-) -> list[dict[str, object]]:
+) -> list[ConditionRow]:
     """Frozen routers (canonical tau) under each condition: RAG F1 / U_call and each router's F1 / RR / U_call and
     F1 difference to Always RAG."""
     rows = []
     for cond in conditions:
         mask = np.ones(len(test.qids), bool) if cond.mask is None else cond.mask
         scope = SplitOutcomes(test.qids, test.llm, np.asarray(cond.rag, float)).subset(mask)
-        row: dict[str, object] = {
+        row: ConditionRow = {
             "condition": cond.label,
             "n": int(mask.sum()),
             "RAG_F1": float(scope.rag.mean()),
@@ -144,7 +191,8 @@ def frozen_condition_table(
         }
         for name, (scores, tau) in routers.items():
             policy = policy_at_threshold(name, "frozen", np.asarray(scores)[mask], tau, scope)
-            row[name] = {**policy.metrics(alpha), "dF1_vs_RAG": float((policy.served - scope.rag).mean())}
+            metrics: RouterMetrics = {**policy.metrics(alpha), "dF1_vs_RAG": float((policy.served - scope.rag).mean())}
+            row[name] = metrics
         rows.append(row)
     return rows
 
@@ -197,7 +245,7 @@ def rate_matched_policies(
         source, target = policies.get(f"{frozen} frozen"), policies.get(f"{retrained} retrained")
         if source is None or target is None:
             continue
-        decisions = rate_matched_decisions(source.scores, int(target.decisions.sum()))
+        decisions = rate_matched_decisions(source.require_scores(), int(target.decisions.sum()))
         label = f"{frozen} frozen at {retrained}-retrained RR"
         out[label] = (target.label, Policy(label, "rate-matched", decisions, np.where(decisions, test.rag, test.llm)))
     return out
@@ -216,13 +264,13 @@ def budget_f1(policies: Mapping[str, Policy], test: SplitOutcomes) -> dict[str, 
 
 def budget_served(policy: Policy, test: SplitOutcomes) -> dict[str, np.ndarray]:
     """Per-question served F1 of a policy's score at each exact budget."""
-    masks = exact_budget_masks(policy.scores, BUDGETS)
+    masks = exact_budget_masks(policy.require_scores(), BUDGETS)
     return {budget_label(b): np.where(m, test.rag, test.llm) for b, m in masks.items()}
 
 
 def pair_differences(
     policies: Mapping[str, Policy], pairs: Sequence[tuple[str, str]], alpha: float = UTILITY_ALPHA
-) -> dict[str, dict[str, dict[str, object]]]:
+) -> Differences:
     """Paired F1 and U_call differences between named policies at their operating points (missing pairs skipped)."""
     out = {}
     for a, b in pairs:
@@ -238,7 +286,7 @@ def pair_differences(
 
 def budget_differences(
     policies: Mapping[str, Policy], pairs: Sequence[tuple[str, str]], test: SplitOutcomes
-) -> dict[str, dict[str, dict[str, object]]]:
+) -> Differences:
     """Per-budget served F1 differences between policies' exact-budget decisions, with paired CIs."""
     out = {}
     for a, b in pairs:
@@ -249,7 +297,7 @@ def budget_differences(
     return out
 
 
-def operating_point_cis(policy: Policy, test: SplitOutcomes, alpha: float = UTILITY_ALPHA) -> dict[str, object]:
+def operating_point_cis(policy: Policy, test: SplitOutcomes, alpha: float = UTILITY_ALPHA) -> OperatingPoint:
     """F1 and U_call differences to Always RAG at a policy's operating point, with paired CIs."""
     utility = policy.served - alpha * policy.decisions
     return {

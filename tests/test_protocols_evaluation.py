@@ -1,14 +1,17 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from benerag.io import ScoreSource
 from benerag.policy import exact_budget_f1
 from benerag.protocols.adaptation import AdaptationConfig, evaluate_adaptation
 from benerag.protocols.evaluation import (
     Condition,
+    Policy,
     RouterSet,
     SplitOutcomes,
     budget_f1,
+    budget_served,
     frozen_condition_table,
     pair_differences,
     policy_at_threshold,
@@ -49,6 +52,21 @@ def test_budget_f1_matches_core():
     assert budget_f1({"x": p}, out)["x"] == {"30%": core[0.3], "50%": core[0.5], "70%": core[0.7]}
 
 
+def test_exact_budget_requires_a_scored_policy():
+    out = outcomes()
+    fixed = Policy("Always RAG", "fixed", np.ones(len(out.qids), bool), out.rag)
+    assert budget_f1({"fixed": fixed}, out) == {}
+    with pytest.raises(ValueError, match="scores"):
+        budget_served(fixed, out)
+
+
+def test_dataset_mask_requires_labels():
+    out = outcomes()
+    out.dataset = None
+    with pytest.raises(ValueError, match="dataset"):
+        out.dataset_mask("a")
+
+
 def test_pair_differences_utility():
     out = outcomes()
     a = policy_at_threshold("a", "k", np.linspace(0, 1, 40), 0.3, out)
@@ -61,15 +79,20 @@ def test_pair_differences_utility():
 
 def test_frozen_condition_table_masks():
     out = outcomes()
-    mask = out.dataset == "a"
+    mask = out.dataset_mask("a")
+    assert np.array_equal(mask, out.dataset == "a")
     rows = frozen_condition_table(
         [Condition("all", out.rag), Condition("a only", out.rag, mask)], out, {"R": (np.linspace(0, 1, 40), 0.5)}
     )
     assert rows[0]["n"] == 40 and rows[1]["n"] == 20
+    assert isinstance(rows[1]["RAG_F1"], float)
+    assert isinstance(rows[1]["RAG_U"], float)
     assert np.isclose(rows[1]["RAG_F1"], out.rag[mask].mean())
     assert np.isclose(rows[1]["RAG_U"], out.rag[mask].mean() - 0.1)
-    assert np.isclose(rows[0]["R"]["dF1_vs_RAG"], rows[0]["R"]["F1"] - rows[0]["RAG_F1"])
-    assert set(rows[0]["R"]) >= {"F1", "RR", "U_call", "dF1_vs_RAG"}
+    router, rag_f1 = rows[0]["R"], rows[0]["RAG_F1"]
+    assert isinstance(router, dict) and isinstance(rag_f1, float)
+    assert np.isclose(router["dF1_vs_RAG"], router["F1"] - rag_f1)
+    assert set(router) >= {"F1", "RR", "U_call", "dF1_vs_RAG"}
 
 
 def write_scores(tmp_path, stem, frame, values):
@@ -136,5 +159,6 @@ def test_evaluate_adaptation_end_to_end(tmp_path):
 
 def test_score_source_parse():
     s = ScoreSource.parse("F-B=runs/fb_s42@score_benefit")
+    assert s.val is not None
     assert s.name == "F-B" and s.column == "score_benefit" and s.val.name == "fb_s42_val.csv"
     assert ScoreSource.parse("X=a/b").column == "score"

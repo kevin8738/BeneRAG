@@ -20,6 +20,34 @@ class FakeTokenizer:
     def convert_tokens_to_ids(self, token):
         return {"<|im_end|>": 1, "<|endoftext|>": 2}[token]
 
+    def __call__(self, prompts, *, return_tensors, padding):
+        import torch
+        from transformers import BatchEncoding
+
+        assert return_tensors == "pt" and padding
+        return BatchEncoding({"input_ids": torch.tensor([[1, 2]] * len(prompts))})
+
+    def batch_decode(self, tokens, *, skip_special_tokens):
+        assert skip_special_tokens
+        return [f" answer {row[0]} " for row in tokens.tolist()]
+
+
+class FakeModel:
+    device = "cpu"
+
+    def generate(self, **kwargs):
+        import torch
+
+        return torch.cat([kwargs["input_ids"], torch.tensor([[5, 1], [6, 8]])], dim=1)
+
+
+def test_generate_batch_decodes_only_new_tokens_and_reports_cutoff():
+    tokenizer = FakeTokenizer()
+    eos, kwargs = G.decoding_kwargs(tokenizer)
+    answers, cut = G.generate_batch(tokenizer, FakeModel(), ["A", "B"], kwargs, eos)
+    assert answers == ["answer 5", "answer 6"]
+    assert cut == [False, True]
+
 
 def test_prompt_strings():
     messages = job_messages("rag", "Who?", "Ctx")
@@ -76,7 +104,7 @@ def test_protocol_resume_and_collection_are_bound_to_inputs(tmp_path, monkeypatc
     monkeypatch.setattr(G, "generate_batch", generate)
 
     def run(rows, size=2, worker="w"):
-        G.generate_protocol(rows, tmp_path, FakeTokenizer(), None, size, worker)
+        G.generate_protocol(rows, tmp_path, FakeTokenizer(), FakeModel(), size, worker)
 
     run(inputs)
     run(inputs, worker="second")
@@ -109,7 +137,7 @@ def test_protocol_interruption_preserves_original_batch(tmp_path, monkeypatch, i
     monkeypatch.setattr(G, "generate_batch", generate)
 
     def run(rows):
-        G.generate_protocol(rows, tmp_path, FakeTokenizer(), None, 1)
+        G.generate_protocol(rows, tmp_path, FakeTokenizer(), FakeModel(), 1)
 
     with pytest.raises(RuntimeError, match="interrupted"):
         run(inputs)
@@ -124,13 +152,13 @@ def test_protocol_interruption_preserves_original_batch(tmp_path, monkeypatch, i
 
 def test_resume_rejects_unbound_or_corrupted_answers(tmp_path, monkeypatch, inputs):
     monkeypatch.setattr(G, "generate_batch", lambda *args: (["yes", "yes"], [False, False]))
-    G.generate_protocol(inputs, tmp_path, FakeTokenizer(), None, 2)
+    G.generate_protocol(inputs, tmp_path, FakeTokenizer(), FakeModel(), 2)
     part = G.part_path(tmp_path, 0, "local")
     part.write_text("{}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="differs"):
-        G.generate_protocol(inputs, tmp_path, FakeTokenizer(), None, 2)
+        G.generate_protocol(inputs, tmp_path, FakeTokenizer(), FakeModel(), 2)
     (tmp_path / "generation_settings_local.json").unlink()
     with pytest.raises(ValueError, match="missing generation settings"):
-        G.generate_protocol(inputs, tmp_path, FakeTokenizer(), None, 2)
+        G.generate_protocol(inputs, tmp_path, FakeTokenizer(), FakeModel(), 2)
     with pytest.raises(ValueError, match="missing generation settings"):
         merge_answers(inputs, tmp_path)

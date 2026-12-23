@@ -119,15 +119,16 @@ def analyze(args: argparse.Namespace) -> None:
         "question_swapped": swap["score_c"].to_numpy(float),
     }
     stored = registry.scores(run_stem(ESTIMATOR), "test", rows["qid"])
+    estimates = input_swap_analysis(labels, stored, question_only, swaps)
     result = {
         "n": len(rows),
         "router": run_stem(ESTIMATOR),
-        **input_swap_analysis(labels, stored, question_only, swaps),
+        **estimates,
     }
     lines = markdown_table(
         ["Quantity", "point [95% CI]"],
         [
-            [label, f"{result[key]['point']:.4f} [{result[key]['ci95'][0]:.4f}, {result[key]['ci95'][1]:.4f}]"]
+            [label, f"{estimates[key]['point']:.4f} [{estimates[key]['ci95'][0]:.4f}, {estimates[key]['ci95'][1]:.4f}]"]
             for key, label in ROWS
         ],
     )

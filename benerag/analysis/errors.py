@@ -21,6 +21,7 @@ import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
@@ -91,14 +92,19 @@ def kappa(a: ArrayLike, b: ArrayLike) -> float:
 
 
 # ----------------------------------------------------------------------------- bootstrap in the printed format
-def rounded_ci(mean: float, ci95: Sequence[float], digits: int = CI_DIGITS) -> dict[str, object]:
+class RoundedCI(TypedDict):
+    diff: float
+    ci95: list[float]
+
+
+def rounded_ci(mean: float, ci95: Sequence[float], digits: int = CI_DIGITS) -> RoundedCI:
     """``{"diff", "ci95"}`` rounded to four decimals as printed in the Appendix I tables."""
     return {"diff": round(float(mean), digits), "ci95": [round(float(v), digits) for v in ci95]}
 
 
 def paired_cis(
     diffs: Mapping[str, ArrayLike], n_boot: int = BOOTSTRAP_REPLICATES, seed: int = BOOTSTRAP_SEED, chunk: int = 100
-) -> dict[str, dict[str, object]]:
+) -> dict[str, RoundedCI]:
     """Mean and 95% question-bootstrap interval of each per-question difference, rounded to four decimals.
 
     Every vector must have the same length; all of them share the bootstrap replicates, which equals running one
@@ -145,6 +151,23 @@ def _stratified_replicates(
     return out
 
 
+class SensitivityRow(TypedDict):
+    factor: float
+    target_share: float
+    router_minus_fc: float
+    router_minus_fc_ci95: list[float]
+    router_minus_rag: float
+    router_minus_rag_ci95: list[float]
+    RR_router: float
+    RR_fc: float
+
+
+class StratumSensitivity(TypedDict):
+    n_strata: list[int]
+    results: dict[str, list[SensitivityRow]]
+    method: str
+
+
 def stratum_sensitivity(
     n_correct: ArrayLike,
     ctx_has_gold: ArrayLike,
@@ -155,7 +178,7 @@ def stratum_sensitivity(
     n_boot: int = BOOTSTRAP_REPLICATES,
     seed: int = BOOTSTRAP_SEED,
     chunk: int = 500,
-) -> dict[str, object]:
+) -> StratumSensitivity:
     """Stratum sensitivity of Appendix I.1: reweight fixed-decision strata by 0x..2x and report router - F-C and
     router - Always RAG with stratified CIs.
 
@@ -173,7 +196,7 @@ def stratum_sensitivity(
     def stratum_means(v: np.ndarray) -> np.ndarray:
         return np.array([v[stratum == i].mean() if sizes[i] else 0.0 for i in range(N_STRATA)])
 
-    def row(target: Sequence[int], factor: float) -> dict[str, object]:
+    def row(target: Sequence[int], factor: float) -> SensitivityRow:
         weights = sizes * np.where(np.isin(np.arange(N_STRATA), target), factor, 1.0)
         weights = weights / weights.sum()
         rep_fc, rep_rag = np.nan_to_num(boot_fc) @ weights, np.nan_to_num(boot_rag) @ weights
@@ -206,6 +229,30 @@ def _agreement_label(level: float) -> str:
     return f"{round(level * 3)}/3"
 
 
+class FailureMapStats(TypedDict):
+    harmful: int
+    missed: int
+    unanimous_high_share: float
+    unanimous_high_miss: float
+    per_dataset: dict[str, dict[str, float]]
+    missed_in_unanimous_high_cell: int
+    missed_share_in_unanimous_high_cell: float
+    harmful_in_unanimous_high_cell: int
+    agreement_levels: list[float]
+    conf_bins: list[str]
+    grid_missed_rate_pct: list[list[float]]
+    grid_harmful_rate_pct: list[list[float]]
+    grid_share_pct: list[list[float]]
+    grid_count: list[list[int]]
+    grid_missed: list[list[int]]
+    grid_harmful: list[list[int]]
+    harmful_rate_by_agreement_pct: dict[str, float]
+    per_dataset_counts: dict[str, dict[str, int]]
+    n: int
+    mean_conf: float
+    share_conf_ge_075: float
+
+
 def failure_map_stats(
     agreement: ArrayLike,
     confidence: ArrayLike,
@@ -213,7 +260,7 @@ def failure_map_stats(
     llm_f1: ArrayLike,
     rag_f1: ArrayLike,
     datasets: ArrayLike,
-) -> dict[str, object]:
+) -> FailureMapStats:
     """Figure 5 and Appendix I.2: missed-benefit and harmful-invocation rates by sample agreement x
     verbalized-confidence bin.
 
@@ -399,6 +446,7 @@ JUDGE_SETTINGS = {
     "max_tokens": 1200,
     "response_format": "json_object",
 }
+SOURCE_COLUMNS = ("qid", "dataset", "question", "gold_answers", "llm_answers", "rag_answer", "llm_f1", "rag_f1")
 JUDGE_PAYLOAD_FIELDS = (
     "qid",
     "error_type",
@@ -502,27 +550,29 @@ def sufficiency_judge_cases(
     y0, y1 = rows.llm_f1.to_numpy(float), rows.rag_f1.to_numpy(float)
     labels = error_labels(use, y0, y1)
     records = []
-    for row, label, used, score in zip(rows.itertuples(index=False), labels, use, scores, strict=True):
+    answers = rows[list(SOURCE_COLUMNS)].itertuples(index=False, name=None)
+    for row, label, used, score in zip(answers, labels, use, scores, strict=True):
         if not label:
             continue
-        samples = [str(x) for x in parse_list(row.llm_answers)[:3]]
+        qid, dataset, question, gold_answers, llm_answers, rag_answer, llm_f1, rag_f1 = row
+        samples = [str(x) for x in parse_list(llm_answers)[:3]]
         records.append(
             {
-                "qid": row.qid,
+                "qid": qid,
                 "error_type": JUDGE_ERROR_TYPES[label],
-                "dataset": row.dataset,
-                "question": row.question,
-                "gold_answers": json.dumps(parse_gold_answers(row.gold_answers), ensure_ascii=False),
+                "dataset": dataset,
+                "question": question,
+                "gold_answers": json.dumps(parse_gold_answers(gold_answers), ensure_ascii=False),
                 "a0": majority_answer(samples),
-                "a1": row.rag_answer,
+                "a1": rag_answer,
                 "samples_k3": json.dumps(samples, ensure_ascii=False),
-                "y0": float(row.llm_f1),
-                "y1": float(row.rag_f1),
-                "benefit": float(row.rag_f1 - row.llm_f1),
+                "y0": float(llm_f1),
+                "y1": float(rag_f1),
+                "benefit": float(rag_f1 - llm_f1),
                 "router_score": float(score),
                 "router_threshold": float(tau),
                 "router_decision": int(used),
-                "context": contexts[row.qid],
+                "context": contexts[qid],
                 "context_origin": JUDGE_CONTEXT_ORIGIN[label],
             }
         )
@@ -546,7 +596,10 @@ def judge_messages(case: Mapping[str, object], prompt: str = JUDGE_PROMPT) -> li
     payload of the case (``JUDGE_PAYLOAD_FIELDS``, gold aliases as a list) as the user turn. The router score and
     decision, the dataset and the sampled answers are not part of the payload."""
     payload = {field: case[field] for field in JUDGE_PAYLOAD_FIELDS}
-    payload["gold_answers"] = json.loads(payload["gold_answers"])
+    aliases = payload["gold_answers"]
+    if not isinstance(aliases, (str, bytes, bytearray)):
+        raise TypeError("gold_answers must be JSON text")
+    payload["gold_answers"] = json.loads(aliases)
     return [{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
 
 
@@ -564,7 +617,8 @@ def validate_judgment(judgment: object, context: str) -> dict:
     list order rather than failing the case; ``evidence_quotes_filtered`` records whether any was dropped. The
     judgment is modified in place and returned.
     """
-    _require(isinstance(judgment, dict) and set(judgment) - {QUOTES_FILTERED} == set(JUDGMENT_FIELDS), "fields")
+    if not isinstance(judgment, dict) or set(judgment) - {QUOTES_FILTERED} != set(JUDGMENT_FIELDS):
+        raise ValueError("judge output violates the output contract of the instructions: fields")
     _require(judgment["primary_cause"] in JUDGE_CATEGORIES, "primary_cause")
     secondary = judgment["secondary_causes"]
     _require(
@@ -643,7 +697,13 @@ def read_judgments(path: str | Path, binding: Mapping[str, object] | None = None
     return records
 
 
-def judgment_summary(cases: pd.DataFrame, judgments: Mapping[str, dict]) -> dict[str, object]:
+class JudgmentSummary(TypedDict):
+    n: int
+    context_sufficiency: dict[str, dict[str, int]]
+    usage: dict[str, int]
+
+
+def judgment_summary(cases: pd.DataFrame, judgments: Mapping[str, dict]) -> JudgmentSummary:
     """Check that every judge case has one judgment satisfying the output contract for its context; count the
     context-sufficiency labels per error type and the tokens of the run."""
     if set(judgments) != set(cases.qid):
@@ -651,8 +711,8 @@ def judgment_summary(cases: pd.DataFrame, judgments: Mapping[str, dict]) -> dict
             f"judgments do not cover the judge cases exactly ({len(set(cases.qid) - set(judgments))} "
             f"missing, {len(set(judgments) - set(cases.qid))} extra)"
         )
-    for case in cases.itertuples(index=False):
-        validate_judgment(dict(judgments[case.qid]["judgment"]), str(case.context))
+    for qid, context in cases[["qid", "context"]].itertuples(index=False, name=None):
+        validate_judgment(dict(judgments[qid]["judgment"]), str(context))
     counts = {
         name: dict(Counter(r["judgment"]["context_sufficiency"] for r in judgments.values() if r["error_type"] == name))
         for name in JUDGE_ERROR_TYPES.values()
@@ -677,9 +737,23 @@ def _as_bool(values: pd.Series) -> np.ndarray:
     return values.astype(str).eq("True").to_numpy() if values.dtype == object else values.to_numpy(bool)
 
 
+class AgreementByError(TypedDict):
+    n: int
+    agreement: float | None
+    table: dict[str, dict[str, int]]
+
+
+class SufficiencyAgreement(TypedDict):
+    n_errors: int
+    agreement_gold_vs_sufficient: float
+    kappa: float
+    harmful: AgreementByError
+    missed: AgreementByError
+
+
 def sufficiency_agreement(
     cases: pd.DataFrame, labels: Mapping[str, tuple[str, str]], error_column: str = "error_router"
-) -> dict[str, object]:
+) -> SufficiencyAgreement:
     """Agreement of the alias-in-context proxy with the judge's 'sufficient' context over the router's errors
     (Appendix I.1, text after Table I.3)."""
     errors = cases[error_column].isin(list(ERROR_TYPES)).to_numpy()
@@ -693,14 +767,10 @@ def sufficiency_agreement(
     sufficiency = np.array([labels[q][1] for q in qids])
     kind = cases[error_column].to_numpy()[errors]
     sufficient = sufficiency == "sufficient"
-    out = {
-        "n_errors": int(errors.sum()),
-        "agreement_gold_vs_sufficient": round(float((has == sufficient).mean()), 4),
-        "kappa": kappa(has, sufficient),
-    }
-    for name in ERROR_TYPES:
+
+    def by_error(name: str) -> AgreementByError:
         m = kind == name
-        out[name] = {
+        return {
             "n": int(m.sum()),
             "agreement": round(float((has[m] == sufficient[m]).mean()), 4) if m.any() else None,
             "table": {
@@ -710,4 +780,11 @@ def sufficiency_agreement(
                 for v in (True, False)
             },
         }
-    return out
+
+    return {
+        "n_errors": int(errors.sum()),
+        "agreement_gold_vs_sufficient": round(float((has == sufficient).mean()), 4),
+        "kappa": kappa(has, sufficient),
+        "harmful": by_error(HARMFUL),
+        "missed": by_error(MISSED),
+    }

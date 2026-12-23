@@ -92,7 +92,10 @@ class SourceQuestions:
     def from_branch_outputs(cls, path: str | Path) -> SourceQuestions:
         """Read them from the merged branch-output CSV of the source generator."""
         table = pd.read_csv(
-            path, keep_default_na=False, dtype={"qid": str}, usecols=["qid", "dataset", "question", "gold_answers"]
+            path,
+            keep_default_na=False,
+            dtype={"qid": str},
+            usecols=pd.Index(["qid", "dataset", "question", "gold_answers"]),
         ).drop_duplicates("qid")
         return cls(
             dict(zip(table["qid"], table["question"], strict=True)),
@@ -129,7 +132,7 @@ def observation_frame(
     if any(missing.values()):
         raise ValueError(f"target outputs miss canonical qids: {missing}")
     rows = [observation_row(q, questions, records["llm"][q], records["conf"][q], records["rag"][q]) for q in qids]
-    return pd.DataFrame(rows, columns=TARGET_FRAME_COLUMNS)
+    return pd.DataFrame(rows, columns=pd.Index(TARGET_FRAME_COLUMNS))
 
 
 def source_frame(frame_path: str | Path, qids: Sequence[str], split: str = "test") -> pd.DataFrame:

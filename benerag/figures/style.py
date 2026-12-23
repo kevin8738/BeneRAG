@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import matplotlib
+
+if TYPE_CHECKING:
+    from matplotlib.typing import RcKeyType
 
 matplotlib.use("Agg")
 
@@ -18,8 +23,8 @@ HIGHLIGHT = "#fff3e4"
 COST_GRAY, COST_BLUE, COST_ORANGE = "#8a8a8a", "#1f77b4", "#ff7f0e"
 TEXT = "#333333"
 
-EMBEDDED_FONTS = {"pdf.fonttype": 42, "ps.fonttype": 42}
-SERIF_PAPER = {
+EMBEDDED_FONTS: dict[RcKeyType, object] = {"pdf.fonttype": 42, "ps.fonttype": 42}
+SERIF_PAPER: dict[RcKeyType, object] = {
     "font.family": "serif",
     "font.serif": ["Times New Roman", "DejaVu Serif"],
     "mathtext.fontset": "stix",
@@ -37,7 +42,7 @@ SERIF_PAPER = {
 }
 
 
-STYLES = {"serif": SERIF_PAPER, "embedded": EMBEDDED_FONTS, "default": {}}
+STYLES: dict[str, dict[RcKeyType, object]] = {"serif": SERIF_PAPER, "embedded": EMBEDDED_FONTS, "default": {}}
 
 
 def use_style(name: str) -> None:

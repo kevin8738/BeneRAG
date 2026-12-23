@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import overload
 
 import pandas as pd
 
@@ -55,6 +56,14 @@ from benerag.router.frame import canonical_qids
 # Row order of Table I.1: the source generator, then the unseen targets (Qwen2.5-7B is a target in Appendix I.1).
 GENERATOR_ORDER = ("qwen35", "qwen25", "llama", "exaone", "phi", "gpt41")
 OBSERVATION_TARGETS = ("llama", "exaone", "phi", "gpt41")
+
+
+@overload
+def resolve(path: str) -> str: ...
+
+
+@overload
+def resolve(path: None) -> None: ...
 
 
 def resolve(path: str | None) -> str | None:

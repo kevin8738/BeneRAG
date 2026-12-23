@@ -7,6 +7,8 @@ All values are unrounded; reports round them.
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 import numpy as np
 from numpy.typing import ArrayLike
 
@@ -20,9 +22,21 @@ def _arrays(*values: ArrayLike) -> list[np.ndarray]:
     return [np.asarray(v, dtype=float) for v in values]
 
 
+class FrozenPoint(TypedDict):
+    always_llm_F1: float
+    always_rag_F1: float
+    F1: float
+    RR: float
+    benefit_AUROC: float
+    dF1: float
+    dF1_CI: list[float]
+    dU: float
+    dU_CI: list[float]
+
+
 def frozen_operating_point(
     llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike, tau: float, alpha: float = UTILITY_ALPHA
-) -> dict[str, object]:
+) -> FrozenPoint:
     """Decisions score > tau (Eq. (6)): branch baselines, served F1, RR, benefit AUROC and Delta F1 / Delta U_call
     (Eq. (7)) vs Always RAG with CIs (the columns of Tables 4 and 17)."""
     llm, rag, score = _arrays(llm_f1, rag_f1, scores)

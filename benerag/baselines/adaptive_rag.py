@@ -118,7 +118,10 @@ class AdaptiveRAGClassifier:
 
         _seed_everything(config.seed)
         self.config, self.device = config, device
-        self.tokenizer = AutoTokenizer.from_pretrained(config.model_name, revision=config.model_revision)
+        tokenizer = AutoTokenizer.from_pretrained(config.model_name, revision=config.model_revision)
+        if tokenizer is None:
+            raise RuntimeError(f"Could not load tokenizer for {config.model_name}")
+        self.tokenizer = tokenizer
         self.model = T5ForConditionalGeneration.from_pretrained(config.model_name, revision=config.model_revision)
         self.model = self.model.float().to(device)
         self.label_ids = label_token_ids(self.tokenizer)
@@ -128,13 +131,15 @@ class AdaptiveRAGClassifier:
             list(questions), truncation=True, max_length=self.config.max_len, padding=True, return_tensors="pt"
         ).to(self.device)
 
-    def _targets(self, labels: Sequence[int]) -> Any:
+    def _targets(self, labels: np.ndarray) -> Any:
         words = [LABEL_TOKENS["retrieve"] if y else LABEL_TOKENS["skip"] for y in labels]
         target = self.tokenizer(text_target=words, padding=True, return_tensors="pt")["input_ids"]
         target[target == self.tokenizer.pad_token_id] = -100
         return target.to(self.device)
 
-    def train(self, questions: Sequence[str], labels: Sequence[int], log: Callable[[str], None] = print) -> int:
+    def train(
+        self, questions: Sequence[str], labels: Sequence[int] | np.ndarray, log: Callable[[str], None] = print
+    ) -> int:
         """Fine-tune on (question, retrieve label) pairs; returns the number of optimizer steps."""
         from transformers import get_scheduler
 

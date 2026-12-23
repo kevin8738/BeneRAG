@@ -6,7 +6,15 @@ from sklearn.metrics import roc_auc_score
 from benerag.cost.accounting import retrieval_rates, rowen_overhead
 from benerag.data.branches import raw_files
 from benerag.data.corpus import source_inputs
-from benerag.io import ScoreSource, append_records, expand_paths, read_records
+from benerag.io import (
+    ScoreSource,
+    append_records,
+    expand_paths,
+    read_branch_outputs,
+    read_records,
+    read_scores,
+    read_table,
+)
 from benerag.metrics import weighted_mann_whitney
 from benerag.policy import UCALL_GRID, rounded_threshold, router_threshold, select_threshold, source_threshold
 from benerag.stats import (
@@ -67,8 +75,20 @@ def test_thresholds(tmp_path):
     assert tau in UCALL_GRID
 
 
+def test_csv_selection_preserves_question_ids_empty_cells_and_score_order(tmp_path):
+    path = tmp_path / "rows.csv"
+    path.write_text("qid,score,rag_answer,other\n002,0.4,,x\n001,0.6,NA,y\n", encoding="utf-8")
+    rows = read_table(path, columns=["rag_answer", "qid"], keep_default_na=False)
+    assert rows.to_dict("list") == {"qid": ["002", "001"], "rag_answer": ["", "NA"]}
+    qids = ["001", "002"]
+    np.testing.assert_array_equal(read_scores(path, qids), [0.6, 0.4])
+    ordered = read_branch_outputs(path, qids, columns=["qid", "rag_answer"])
+    assert ordered.to_dict("list") == {"qid": qids, "rag_answer": ["NA", ""]}
+
+
 def test_score_source_and_records(tmp_path):
     source = ScoreSource.parse(f"F-B={tmp_path / 'fb_s42'}@score_benefit")
+    assert source.test is not None
     assert source.name == "F-B" and source.column == "score_benefit" and source.test.name == "fb_s42_test.csv"
     path = tmp_path / "r.jsonl"
     append_records(path, [{"qid": 1, "x": 1}])

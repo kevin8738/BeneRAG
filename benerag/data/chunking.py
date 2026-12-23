@@ -94,7 +94,7 @@ def bm25_scores(chunks: Sequence[str], question: object) -> np.ndarray:
     return BM25Okapi([bm25_tokens(c) for c in chunks]).get_scores(bm25_tokens(question))
 
 
-def rank_by_score(scores: Sequence[float]) -> list[int]:
+def rank_by_score(scores: Sequence[float] | np.ndarray) -> list[int]:
     """Indices by descending score; equal scores keep their original order."""
     return sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
 

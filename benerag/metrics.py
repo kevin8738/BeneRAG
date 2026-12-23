@@ -10,8 +10,10 @@ AUROC against the low-quality label z_cor (Section 4.1, Appendix D.1). AUROC is 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import overload
 
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike
 from sklearn.metrics import roc_auc_score
 
@@ -19,7 +21,7 @@ from benerag.labels import correctness_label
 
 UTILITY_ALPHA = 0.1
 
-Outcomes = Mapping[str, ArrayLike]
+Outcomes = Mapping[str, ArrayLike] | pd.DataFrame
 
 
 def served(decisions: ArrayLike, no_retrieval: ArrayLike, retrieval: ArrayLike) -> np.ndarray:
@@ -27,7 +29,15 @@ def served(decisions: ArrayLike, no_retrieval: ArrayLike, retrieval: ArrayLike) 
     return np.where(np.asarray(decisions, dtype=bool), retrieval, no_retrieval)
 
 
-def u_call(f1: ArrayLike, rr: ArrayLike, alpha: float = UTILITY_ALPHA) -> ArrayLike:
+@overload
+def u_call(f1: float, rr: float, alpha: float = UTILITY_ALPHA) -> float: ...
+
+
+@overload
+def u_call(f1: np.ndarray, rr: np.ndarray, alpha: float = UTILITY_ALPHA) -> np.ndarray: ...
+
+
+def u_call(f1: float | np.ndarray, rr: float | np.ndarray, alpha: float = UTILITY_ALPHA) -> float | np.ndarray:
     """Call-adjusted utility U_call = F1 - alpha * RR, alpha = 0.1 (Eq. (7))."""
     return f1 - alpha * rr
 

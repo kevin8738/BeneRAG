@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -77,8 +78,14 @@ def removed_visibility(
     return counts
 
 
+class SourceQuestion(Protocol):
+    qid: str
+    question: str
+    source_document: str
+
+
 def replay_question(
-    pool: DistractorPool, row: object, titles: Sequence[str], rng: np.random.Generator, spec: PoolContextSpec
+    pool: DistractorPool, row: SourceQuestion, titles: Sequence[str], rng: np.random.Generator, spec: PoolContextSpec
 ) -> dict[str, object]:
     """Contexts of one question under every exclusion rule and the provenance flags of the as-run context."""
     edited = drop_supporting_paragraph(row.source_document, titles, rng)
@@ -141,9 +148,18 @@ def replay_summary(replay: pd.DataFrame, stored_contexts: Mapping[str, str]) -> 
     }
 
 
+class TitleContainment(TypedDict):
+    n: int
+    both_n: int
+    none_n: int
+    both_pct: float
+    none_pct: float
+    both_qids: list[str]
+
+
 def title_colon_containment(
     contexts: Mapping[str, str], supporting_titles: Mapping[str, Sequence[str]]
-) -> dict[str, object]:
+) -> TitleContainment:
     """Title-plus-colon diagnostic of Appendix H.4: contexts containing '<title>:' for both / none of two titles."""
     both_qids, none_n = [], 0
     for qid, context in contexts.items():
@@ -162,7 +178,7 @@ def title_colon_containment(
     }
 
 
-ATTRIBUTION_RULES: tuple[tuple[str, Callable[[Mapping[str, object]], bool]], ...] = (
+ATTRIBUTION_RULES: tuple[tuple[str, Callable[[Mapping[str, int]], bool]], ...] = (
     ("not_removed", lambda r: r["dropped"] == 0),
     ("own_doc_reentry", lambda r: r["removed_own_visible"] > 0),
     ("other_doc_copy", lambda r: r["removed_other_visible"] > 0),
@@ -181,9 +197,15 @@ def attribute_both(replay: pd.DataFrame, both_qids: Sequence[str]) -> dict[str, 
     return {"n_both": len(primary), "primary_counts": {k: int(v) for k, v in primary.value_counts().items()}}
 
 
+class GapBounds(TypedDict):
+    n: int
+    n_changed: int
+    gap_interval: list[float]
+
+
 def worst_case_gap_bounds(
     decisions: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray, changed: np.ndarray
-) -> dict[str, object]:
+) -> GapBounds:
     """Analytical worst-case F1-gap bounds of Appendix H.4: range of mean(served - RAG) when changed contexts may
     have any retrieval F1 in [0, 1].
 

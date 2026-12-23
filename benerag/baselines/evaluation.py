@@ -17,7 +17,7 @@ from numpy.typing import ArrayLike
 
 from benerag.baselines.registry import DecisionRule
 from benerag.metrics import UTILITY_ALPHA, served
-from benerag.stats import paired_bootstrap_ci
+from benerag.stats import BootstrapCI, paired_bootstrap_ci
 
 
 @dataclass
@@ -80,7 +80,7 @@ def gain_columns(
     }
 
 
-def paired_gains(columns: Mapping[str, np.ndarray], mask: np.ndarray | None = None) -> dict[str, dict[str, object]]:
+def paired_gains(columns: Mapping[str, np.ndarray], mask: np.ndarray | None = None) -> dict[str, BootstrapCI]:
     """Paired question bootstrap (Appendix A.3; B = 10,000, seed 42) of each difference, optionally on a subset."""
     if mask is None:
         return paired_bootstrap_ci(dict(columns))

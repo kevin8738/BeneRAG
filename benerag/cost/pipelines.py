@@ -28,7 +28,15 @@ import numpy as np
 
 from benerag.baselines import rowen as rowen_cl
 from benerag.baselines.seakr import UNCERTAINTY_DELTA, gram_logdet, probe_messages
-from benerag.cost.benchmark import NO_RETRIEVAL_SEED, ROWEN_SEED, SEAKR_SEED, Execution, call_record, generated_lengths
+from benerag.cost.benchmark import (
+    NO_RETRIEVAL_SEED,
+    ROWEN_SEED,
+    SEAKR_SEED,
+    Execution,
+    Pipeline,
+    call_record,
+    generated_lengths,
+)
 from benerag.cost.generator import CALLS, EOS_TOKENS, chat_prompt
 from benerag.cost.question_routers import AdaptiveRagRouter, SkrRouter, TextRouter
 from benerag.data.shared_corpus import BUDGET_TOP_K, SharedRetriever, budget_context
@@ -173,13 +181,18 @@ def _route_then_answer(
 
 
 def qb(system: ExecutionSystem, index: int, question: str, execution: Execution) -> None:
+    router = system.routers.qb
+    if router is None:
+        raise RuntimeError("Q-B router not loaded")
     text = f"Question: {question}"
     execution.info["_router_text"] = ("qb", text)
-    _route_then_answer(system, index, question, execution, system.routers.qb.score(text), system.routers.qb.tau)
+    _route_then_answer(system, index, question, execution, router.score(text), router.tau)
 
 
 def adaptive_rag(system: ExecutionSystem, index: int, question: str, execution: Execution) -> None:
     router = system.routers.adaptive_rag
+    if router is None:
+        raise RuntimeError("Adaptive-RAG router not loaded")
     score, n_tokens = router.score(question)
     execution.info.update(router_input_tokens=n_tokens, router_decoder_steps=1)
     _route_then_answer(system, index, question, execution, score, router.tau)
@@ -187,6 +200,8 @@ def adaptive_rag(system: ExecutionSystem, index: int, question: str, execution: 
 
 def skr(system: ExecutionSystem, index: int, question: str, execution: Execution) -> None:
     router = system.routers.skr
+    if router is None:
+        raise RuntimeError("SKR router not loaded")
     score, n_tokens = router.score(question)
     execution.info["router_input_tokens"] = n_tokens
     _route_then_answer(system, index, question, execution, score, router.tau)
@@ -199,11 +214,13 @@ def _benerag(
     execution: Execution,
     sampler: Callable[[int, str, list[dict]], tuple[list[str], str]],
 ) -> None:
+    router = system.routers.benerag
+    if router is None:
+        raise RuntimeError("BeneRAG router not loaded")
     samples, majority = sampler(index, question, execution.calls)
     confidence, raw = system.confidence(question, samples[0], execution.calls)
     execution.clock.mark("observation")
     text = serialize_observation(question, samples, confidence)
-    router = system.routers.benerag
     execution.score = router.score(text)
     execution.info.update(
         _router_text=("benerag", text),
@@ -235,6 +252,8 @@ def benerag_sequential(system: ExecutionSystem, index: int, question: str, execu
 def seakr(system: ExecutionSystem, index: int, question: str, execution: Execution) -> None:
     system.seed(SEAKR_SEED + index)
     _, uncertainty = system.call("seakr_probe", execution.calls, probe_messages(question), "seakr_probe")
+    if uncertainty is None:
+        raise RuntimeError("SeaKR probe did not return uncertainty")
     execution.clock.mark("observation")
     _route_then_answer(system, index, question, execution, uncertainty, system.routers.seakr_delta)
 
@@ -269,7 +288,7 @@ def rowen(system: ExecutionSystem, index: int, question: str, execution: Executi
     system.answer_after_routing(index, question, execution)
 
 
-PIPELINES: dict[str, Callable[[ExecutionSystem, int, str, Execution], None]] = {
+PIPELINES: dict[str, Pipeline[ExecutionSystem]] = {
     "always_llm": always_llm,
     "always_rag": always_rag,
     "qb": qb,

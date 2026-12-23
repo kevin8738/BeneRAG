@@ -54,6 +54,20 @@ def test_budget_choice_is_smallest_budget_keeping_99_percent():
     assert not sc.contains_gold("York, New", "['New York']")
 
 
+def test_containment_table_keeps_answers_aligned_with_passages():
+    class Words:
+        def encode(self, text, **kwargs):
+            return text.split()
+
+        def decode(self, tokens, **kwargs):
+            return " ".join(tokens)
+
+    rows = pd.DataFrame({"gold_answers": ["['London']", "['Paris']"], "passage_ids": [[0], [1]]})
+    report = sc.containment_table(rows, np.array(["London UK", "France Paris"]), Words(), budgets=(1, None))
+    assert report["1"] == {"answer_containment": 0.5, "mean_actual_context_tokens": 1.0}
+    assert report["none"] == {"answer_containment": 1.0, "mean_actual_context_tokens": 2.0}
+
+
 def test_dense_ranking_ties_and_records():
     assert dense_ranking([0.2, 0.9, 0.9, 0.1]) == [1, 2, 0, 3]
     pool = pool_record("q", TEXTS, 1)

@@ -9,6 +9,7 @@ resample the same questions for every seed.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import TypedDict
 
 import numpy as np
 
@@ -43,9 +44,9 @@ def budget_served_by_seed(
 
 def budget_aggregate(
     served: Mapping[str, Mapping[int, Mapping[str, np.ndarray]]], reference: str, seeds: Sequence[int] = SEEDS
-) -> dict[str, dict[str, object]]:
+) -> dict[str, dict[str, float]]:
     """Table G.1: budget F1 mean / SD per estimator and seed-paired differences to ``reference``."""
-    out: dict[str, dict[str, object]] = {}
+    out: dict[str, dict[str, float]] = {}
     for budget in BUDGET_LABELS:
         f1 = {name: np.array([runs[s][budget].mean() for s in seeds]) for name, runs in served.items()}
         for name, values in f1.items():
@@ -91,7 +92,19 @@ def own_threshold_aggregate(
     return out
 
 
-def _across_seeds(gains: np.ndarray, replicates: np.ndarray) -> dict[str, object]:
+class PooledGain(TypedDict):
+    mean: float
+    pooled_ci95: list[float]
+
+
+class SeedGains(PooledGain):
+    sd: float
+    p_two_sided: float
+    n_positive: int
+    n_ci_includes_0: int
+
+
+def _across_seeds(gains: np.ndarray, replicates: np.ndarray) -> SeedGains:
     mean, sd = mean_sd(gains)
     per_seed_ci = [percentile_ci(replicates[:, j]) for j in range(replicates.shape[1])]
     return {
@@ -110,7 +123,7 @@ def own_threshold_seed_cis(
     name: str,
     reference: str,
     seeds: Sequence[int] = SEEDS,
-) -> dict[str, dict[str, object]]:
+) -> dict[str, SeedGains]:
     """``name`` minus ``reference`` and minus Always RAG at own thresholds (Appendix G.4): seed statistics and CIs.
 
     Both comparisons and all seeds are bootstrapped together (bootstrap-count reducer); the pooled interval is the
@@ -134,10 +147,10 @@ def budget_seed_summary(
     name: str,
     reference: str,
     seeds: Sequence[int] = SEEDS,
-) -> dict[str, dict[str, object]]:
+) -> dict[str, PooledGain]:
     """Seed-matched exact-budget differences ``name`` minus ``reference`` (Appendix G.4): the mean over seeds of the
     per-question differences and the pooled question-bootstrap CI of their seed mean (chunks of 500 questions)."""
-    out = {}
+    out: dict[str, PooledGain] = {}
     for budget in BUDGET_LABELS:
         diffs = {s: served[name][s][budget] - served[reference][s][budget] for s in seeds}
         summary = seed_bootstrap_summary(diffs, chunk=500, reducer="gather_rows")

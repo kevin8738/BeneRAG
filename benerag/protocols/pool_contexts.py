@@ -165,10 +165,13 @@ def build_pool_contexts(
     records = []
     for dataset, group in rows.groupby("dataset"):
         pool = dataset_pool(corpus.loc[corpus["dataset"] == dataset, "source_document"].tolist(), spec.chunking)
-        for row in group.itertuples(index=False):
-            records.append({"qid": row.qid, "context": _row_context(pool, row, spec, rule)})
+        for qid, question, document, original in zip(
+            group["qid"], group["question"], group["document"], group["original_document"], strict=True
+        ):
+            context = _row_context(pool, question, document, original, spec, rule)
+            records.append({"qid": qid, "context": context})
             if progress is not None:
-                progress(dataset, len(records))
+                progress(str(dataset), len(records))
     return records
 
 
@@ -185,10 +188,17 @@ def rule_exclusions(
     return doc_index.get(texts[rule.owner_key][0], NO_DOCUMENT), set(texts[rule.filter_chunks][1])
 
 
-def _row_context(pool: DistractorPool, row: object, spec: PoolContextSpec, rule: ExclusionRule) -> str:
-    own = document_chunks(row.document, spec.chunking)
+def _row_context(
+    pool: DistractorPool,
+    question: object,
+    document: str,
+    original_document: str,
+    spec: PoolContextSpec,
+    rule: ExclusionRule,
+) -> str:
+    own = document_chunks(document, spec.chunking)
     if not own:
         return ""
-    original = own if row.original_document == row.document else document_chunks(row.original_document, spec.chunking)
-    excluded, filtered = rule_exclusions(rule, row.document, row.original_document, own, original, pool.doc_index)
-    return spec_context(pool, own, row.question, spec, excluded, filtered=filtered).context
+    original = own if original_document == document else document_chunks(original_document, spec.chunking)
+    excluded, filtered = rule_exclusions(rule, document, original_document, own, original, pool.doc_index)
+    return spec_context(pool, own, question, spec, excluded, filtered=filtered).context

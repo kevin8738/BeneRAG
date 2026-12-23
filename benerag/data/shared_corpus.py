@@ -11,7 +11,7 @@ is at least 99% of the untruncated containment, 768 tokens.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -107,7 +107,7 @@ def index_metadata(matrix: sparse.csr_matrix, terms: np.ndarray) -> dict:
 class SharedRetriever:
     """Sparse BM25 retriever over the shared passage index."""
 
-    def __init__(self, matrix: sparse.csr_matrix, terms: Sequence[str]):
+    def __init__(self, matrix: sparse.csr_matrix, terms: Iterable[str]):
         self.matrix = matrix.tocsr()
         self.vocabulary = {term: i for i, term in enumerate(terms)}
 
@@ -239,10 +239,10 @@ def containment_table(
     report = {}
     for budget in budgets:
         contains, lengths = [], []
-        for row in rows.itertuples(index=False):
-            texts = units[np.asarray(row.passage_ids[:BUDGET_TOP_K], dtype=int)].tolist()
+        for passage_ids, gold in zip(rows["passage_ids"], rows["gold_answers"], strict=True):
+            texts = units[np.asarray(passage_ids[:BUDGET_TOP_K], dtype=int)].tolist()
             context, length = budget_context(texts, tokenizer, budget)
-            contains.append(contains_gold(context, row.gold_answers))
+            contains.append(contains_gold(context, gold))
             lengths.append(length)
         report["none" if budget is None else str(budget)] = {
             "answer_containment": float(np.mean(contains)),

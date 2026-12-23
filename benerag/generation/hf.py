@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -22,6 +23,9 @@ from benerag.generation.prompts import PROMPT_TEMPLATES, job_prompt, render_chat
 from benerag.generation.records import bind_generation, completed_qids, job_records, require_first_samples
 from benerag.generation.settings import CHUNK_ROWS, CUBLAS_WORKSPACE_CONFIG, SEED_BASE, TARGET_SEED, GeneratorSpec
 from benerag.io import iter_jsonl, write_jsonl
+
+if TYPE_CHECKING:
+    from transformers import PreTrainedTokenizerBase
 
 
 @dataclass(frozen=True)
@@ -151,7 +155,7 @@ class JobRunner:
 
     spec: GeneratorSpec
     job: str
-    tokenizer: object
+    tokenizer: PreTrainedTokenizerBase
     model: object
     batch_size: int
     k: int

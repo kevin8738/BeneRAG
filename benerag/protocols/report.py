@@ -5,9 +5,14 @@ Values are printed at four decimals and retrieval rates at three.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from benerag.analysis.reporting import table as table
+
+if TYPE_CHECKING:
+    from benerag.protocols.adaptation import AdaptationResult
+    from benerag.protocols.evaluation import ConditionRow
 
 
 def num(value: object, digits: int = 4, signed: bool = False) -> str:
@@ -22,7 +27,7 @@ def interval(ci: Sequence[float] | None) -> str:
     return "" if not ci else f"[{ci[0]:+.4f}, {ci[1]:+.4f}]"
 
 
-def frozen_condition_markdown(title: str, rows: Sequence[Mapping[str, object]], routers: Sequence[str]) -> list[str]:
+def frozen_condition_markdown(title: str, rows: Sequence[ConditionRow], routers: Sequence[str]) -> list[str]:
     """Frozen-router table: per condition, RAG F1 / U_call and each router's F1 / RR / U_call / gap to Always RAG."""
     header = ["Condition", "n", "RAG F1", "RAG U_call"] + [
         f"{r} {k}" for r in routers for k in ("F1", "RR", "U_call", "dF1")
@@ -32,12 +37,14 @@ def frozen_condition_markdown(title: str, rows: Sequence[Mapping[str, object]], 
         cells = [str(row["condition"]), str(row["n"]), num(row["RAG_F1"]), num(row["RAG_U"])]
         for r in routers:
             m = row[r]
+            if not isinstance(m, dict):
+                raise ValueError(f"{r} must be a router column")
             cells += [num(m["F1"]), num(m["RR"], 3), num(m["U_call"]), num(m["dF1_vs_RAG"], signed=True)]
         body.append(cells)
     return [f"## {title}", ""] + table(header, body)
 
 
-def adaptation_markdown(title: str, result: Mapping[str, object]) -> list[str]:
+def adaptation_markdown(title: str, result: AdaptationResult) -> list[str]:
     """Protocol adaptation table plus budgets, comparisons and operating-point intervals."""
     body = []
     for row in result["rows"]:

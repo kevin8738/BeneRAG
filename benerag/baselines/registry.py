@@ -45,6 +45,10 @@ class DecisionRule:
         """The fixed threshold, or the validation U_call maximizer over the rule's candidates."""
         if self.threshold is not None:
             return self.threshold
+        if self.candidates is None:
+            raise ValueError("A decision rule needs a fixed threshold or candidate grid")
+        if val_scores is None or llm_f1 is None or rag_f1 is None:
+            raise ValueError("Threshold selection requires validation scores and both branch F1 arrays")
         scores = np.asarray(val_scores, dtype=float)
         return select_threshold(scores, llm_f1, rag_f1, alpha=alpha, candidates=self.candidates(scores))
 
