@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 
+from benerag.analysis.reporting import table as render_table
+
 
 def num(value: float, digits: int = 4) -> str:
     """Fixed-point value."""
@@ -33,6 +35,4 @@ def half_up(value: float, digits: int = 3) -> str:
 
 def table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
     """Markdown table lines (first column left-aligned, the others right-aligned)."""
-    align = ["---"] + ["---:"] * (len(header) - 1)
-    return ["| " + " | ".join(header) + " |", "| " + " | ".join(align) + " |",
-            *["| " + " | ".join(str(c) for c in row) + " |" for row in rows]]
+    return render_table(header, rows, align_numbers=True)

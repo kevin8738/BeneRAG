@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from benerag.analysis.reporting import table as table
+
 
 def num(value: object, digits: int = 4, signed: bool = False) -> str:
     """Fixed-point number, empty for missing values."""
@@ -18,12 +20,6 @@ def num(value: object, digits: int = 4, signed: bool = False) -> str:
 def interval(ci: Sequence[float] | None) -> str:
     """``[lo, hi]`` with signs."""
     return "" if not ci else f"[{ci[0]:+.4f}, {ci[1]:+.4f}]"
-
-
-def table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
-    """Markdown table lines."""
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
-    return lines + ["| " + " | ".join(r) + " |" for r in rows]
 
 
 def frozen_condition_markdown(title: str, rows: Sequence[Mapping[str, object]], routers: Sequence[str]) -> list[str]:

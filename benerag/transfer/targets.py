@@ -26,7 +26,8 @@ import pandas as pd
 from benerag.data.branches import JOBS, raw_files
 from benerag.generation.confidence import parse_unified
 from benerag.io import read_jsonl, read_table
-from benerag.router.frame import K_SAMPLES, read_split
+from benerag.router.frame import K_SAMPLES
+from benerag.router.frame import canonical_qids as canonical_qids
 from benerag.router.serialize import serialize_observation
 from benerag.text import majority_answer, parse_gold_answers, token_f1
 
@@ -74,11 +75,6 @@ TARGETS: dict[str, TargetSpec] = {
     "exaone": TargetSpec("exaone", "EXAONE-3.5-2.4B", "observations"),
 }
 LABELS = {SOURCE: SOURCE_LABEL, **{name: spec.label for name, spec in TARGETS.items()}}
-
-
-def canonical_qids(split_path: str | Path, split: str = "test") -> list[str]:
-    """qids of one split in the order of the canonical split file."""
-    return [qid for qid, part in read_split(split_path).items() if part == split]
 
 
 @dataclass(frozen=True)

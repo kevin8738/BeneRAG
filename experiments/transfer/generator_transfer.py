@@ -19,7 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
-from benerag.io import read_scores, read_table, write_json
+from benerag.analysis.reporting import write_report
+from benerag.io import read_scores, read_table
 from benerag.paths import canonical_frame_path, canonical_split_path, run_stem, score_file, transfer_dir
 from benerag.policy import source_threshold
 from benerag.transfer.report import half_up, num, signed, table, with_ci
@@ -96,10 +97,8 @@ def main() -> None:
     qids = canonical_qids(args.split, "test")
     tau = source_threshold(args.frame, args.split, args.benerag_val)
     res = generator_transfer_study(*load_instances(args, qids), tau)
-    out = Path(args.out_dir)
-    write_json(out / "generator_transfer.json", res)
-    (out / "generator_transfer.md").write_text("\n".join(report(res)) + "\n", encoding="utf-8")
-    print(f"tau {tau:.2f}; wrote {out / 'generator_transfer.json'}")
+    path = write_report(args.out_dir, "generator_transfer", res, report(res))
+    print(f"tau {tau:.2f}; wrote {path}")
 
 
 if __name__ == "__main__":

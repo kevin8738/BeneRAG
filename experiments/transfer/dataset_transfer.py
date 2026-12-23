@@ -17,7 +17,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from benerag.io import read_table, write_json
+from benerag.analysis.reporting import write_report
+from benerag.io import read_table
 from benerag.paths import (
     canonical_frame_path,
     canonical_split_path,
@@ -105,10 +106,8 @@ def main() -> None:
         path = Path(args.scores_dir) / f"{dataset}.csv"
         scores = {name: read_score_column(path, col, frame["qid"]) for name, col in ROUTER_COLUMNS.items()}
         results[dataset] = evaluate_dataset(dataset, frame, scores, taus, development)
-    out = Path(args.out_dir)
-    write_json(out / "dataset_transfer.json", {"taus": taus, "datasets": results, "table_rows": table_rows(results)})
-    (out / "dataset_transfer.md").write_text("\n".join(report(results, taus)) + "\n", encoding="utf-8")
-    print(f"wrote {out / 'dataset_transfer.json'}")
+    path = write_report(args.out_dir, "dataset_transfer", {"taus": taus, "datasets": results, "table_rows": table_rows(results)}, report(results, taus))
+    print(f"wrote {path}")
 
 
 if __name__ == "__main__":

@@ -2,4 +2,4 @@
 
 # Training seeds of the five-seed summaries (Appendix G.4); seed 42 is the reference run of Section 4.1.
 SEEDS = (42, 43, 44, 45, 46)
-REFERENCE_SEED = 42
+REFERENCE_SEED = SEEDS[0]

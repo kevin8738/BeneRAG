@@ -8,12 +8,20 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from benerag.io import ScoreRegistry
-from benerag.paths import canonical_frame_path, scores_dir
+from benerag.paths import (
+    canonical_frame_path,
+    canonical_split_path,
+    merged_branch_outputs_path,
+    run_stem,
+    score_file,
+    scores_dir,
+)
 
 TRIGGER_COLUMNS = ["n_unique_answers", "self_confidence_score"]
 
@@ -55,3 +63,15 @@ def add_input_arguments(parser: argparse.ArgumentParser, frame: bool = True) -> 
 def registry_from_args(args: argparse.Namespace) -> ScoreRegistry:
     """Score registry built from ``--scores-dir`` and ``--score-map``."""
     return ScoreRegistry.from_map(args.score_map, args.scores_dir)
+
+
+def add_error_arguments(parser: argparse.ArgumentParser) -> None:
+    """Inputs shared by the frozen source-router analyses in Appendix I."""
+    parser.add_argument("--branch-outputs", type=Path, default=merged_branch_outputs_path())
+    parser.add_argument("--frame", type=Path, default=canonical_frame_path())
+    parser.add_argument("--split", type=Path, default=canonical_split_path())
+    stem = run_stem("benerag")
+    parser.add_argument("--scores", type=Path, default=score_file(stem, "test"))
+    parser.add_argument("--score-column", default="score")
+    parser.add_argument("--tau", type=float, help="router threshold (default: the paper rule on --val-scores)")
+    parser.add_argument("--val-scores", type=Path, default=score_file(stem, "val"))

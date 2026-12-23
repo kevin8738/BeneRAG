@@ -17,7 +17,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from benerag.io import read_scores, read_table, write_json
+from benerag.analysis.reporting import write_report
+from benerag.io import read_scores, read_table
 from benerag.paths import canonical_frame_path, canonical_split_path, run_stem, score_file, transfer_dir
 from benerag.policy import source_threshold
 from benerag.transfer.recalibration import calibration_study
@@ -49,8 +50,6 @@ def main() -> None:
         scores = read_score_column(Path(args.scores_dir) / f"{name}_test.csv", "benerag", qids)
         results[name] = calibration_study(scores, question_only, frame["llm_f1"].to_numpy(float),
                                           frame["rag_f1"].to_numpy(float), tau)
-    out = Path(args.out_dir)
-    write_json(out / "threshold_calibration.json", {"tau_source": tau, "targets": results})
     rows = [[LABELS[n], num(r["F1@RR50_Q"]), num(r["F1@RR50_F"]), signed(r["F1@RR50_F"] - r["F1@RR50_Q"]),
              signed(r["fix_dF1_mean"]), signed(r["fix_dU_mean"]), num(r["f1_mean"]), num(r["rr_mean"], 3),
              signed(r["dF1_mean"]), signed(r["dU_mean"]), signed(r["recalibration_change_dF1"]),
@@ -58,8 +57,8 @@ def main() -> None:
     lines = ["# Target observations and threshold recalibration (Table 18)", "",
              *table(["Target", "Q-B F1@50%", "BeneRAG F1@50%", "BeneRAG - Q-B", "frozen dF1", "frozen dU",
                      "recal F1", "recal RR", "recal dF1", "recal dU", "recal - frozen dF1", "recal - frozen dU"], rows)]
-    (out / "threshold_calibration.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote {out / 'threshold_calibration.json'}")
+    path = write_report(args.out_dir, "threshold_calibration", {"tau_source": tau, "targets": results}, lines)
+    print(f"wrote {path}")
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ from benerag.baselines.canonical import BaselineInputs, evaluate_baselines, info
 from benerag.io import ScoreSource, write_json
 from benerag.labels import benefit_label
 from benerag.metrics import benefit_auroc
-from benerag.paths import baselines_dir, canonical_frame_path, scores_dir
+from benerag.paths import baselines_dir, canonical_frame_path, run_stem, score_stem
 from benerag.policy import BUDGETS, budget_label, exact_budget_masks
 from benerag.router.frame import load_split
 
@@ -66,7 +66,7 @@ def main() -> None:
                                                                for r in values))}
                                      for split, values in raw.items()},
               "exact_budget_F1": {"router": budget_f1(test_scores, test)}}
-    for spec in args.comparator or [f"BeneRAG={scores_dir() / 'benerag_s42'}"]:
+    for spec in args.comparator or [f"BeneRAG={score_stem(run_stem('benerag'))}"]:
         name, stem = spec.split("=", 1)
         report["exact_budget_F1"][name] = budget_f1(ScoreSource.from_stem(stem).load("test", test["qid"]), test)
     write_json(args.out, report)

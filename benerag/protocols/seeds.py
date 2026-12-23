@@ -15,9 +15,9 @@ import numpy as np
 from benerag.io import ScoreSource
 from benerag.policy import BUDGETS, budget_label
 from benerag.protocols.evaluation import Policy, SplitOutcomes, budget_served, policy_at_threshold, threshold_on
+from benerag.router import SEEDS
 from benerag.stats import bootstrap_means, mean_sd, percentile_ci, seed_bootstrap_summary, seed_ttest
 
-SEEDS = (42, 43, 44, 45, 46)
 BUDGET_LABELS = tuple(budget_label(b) for b in BUDGETS)
 
 

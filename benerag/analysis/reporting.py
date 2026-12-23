@@ -24,11 +24,19 @@ def fmt(value: object, signed: bool = False, digits: int = 4) -> str:
     return str(value)
 
 
+def table(header: Sequence[str], rows: Iterable[Sequence[str]], *, align_numbers: bool = False) -> list[str]:
+    """Render preformatted cells, retaining the alignment used in the transfer reports."""
+    separator = "|" + "---|" * len(header)
+    if align_numbers:
+        separator = "| " + " | ".join(["---"] + ["---:"] * (len(header) - 1)) + " |"
+    lines = ["| " + " | ".join(header) + " |", separator]
+    lines.extend("| " + " | ".join(map(str, row)) + " |" for row in rows)
+    return lines
+
+
 def markdown_table(header: Sequence[str], rows: Iterable[Sequence[object]], signed: bool = False) -> list[str]:
     """Markdown lines of a table whose cells are formatted with ``fmt``."""
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
-    lines += ["| " + " | ".join(fmt(cell, signed) for cell in row) + " |" for row in rows]
-    return lines
+    return table(header, ([fmt(cell, signed) for cell in row] for row in rows))
 
 
 def metric_table(rows: Mapping[str, Mapping[str, object]], columns: Sequence[str], first: str = "Row") -> list[str]:
@@ -38,7 +46,12 @@ def metric_table(rows: Mapping[str, Mapping[str, object]], columns: Sequence[str
 
 def write_result(out_dir: str | Path, name: str, payload: Mapping, title: str, lines: Sequence[str]) -> Path:
     """Write ``<name>.json`` and ``<name>.md`` (title plus the given lines); returns the JSON path."""
+    return write_report(out_dir, name, payload, [f"# {title}", "", *lines])
+
+
+def write_report(out_dir: str | Path, name: str, payload: Mapping, lines: Sequence[str]) -> Path:
+    """Write a complete Markdown report next to the unrounded JSON result."""
     out_dir = Path(out_dir)
     path = write_json(out_dir / f"{name}.json", payload)
-    (out_dir / f"{name}.md").write_text("\n".join([f"# {title}", "", *lines]) + "\n", encoding="utf-8")
+    (out_dir / f"{name}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

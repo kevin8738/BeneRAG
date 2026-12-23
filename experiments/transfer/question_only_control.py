@@ -17,7 +17,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from benerag.io import read_scores, read_table, write_json
+from benerag.analysis.reporting import write_report
+from benerag.io import read_scores, read_table
 from benerag.paths import canonical_split_path, run_stem, score_file, transfer_dir
 from benerag.policy import budget_label
 from benerag.stats import paired_bootstrap_ci
@@ -51,13 +52,11 @@ def main() -> None:
                                          question_only, budgets=(BUDGET,))[budget_label(BUDGET)]
     results = paired_bootstrap_ci(diffs)
     counts = ci_counts(results.values())
-    out = Path(args.out_dir)
-    write_json(out / "question_only_control.json", {"budget": BUDGET, "targets": results, "counts": counts})
     rows = [[LABELS[n], with_ci(r["mean"], r["ci95"])] for n, r in results.items()]
     lines = ["# BeneRAG minus weighted Q-B at the exact 50% budget", "", *table(["Target", budget_label(BUDGET)], rows), "",
              f"Targets with the CI above zero: {counts['ci_above_zero']} of {counts['of']}."]
-    (out / "question_only_control.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote {out / 'question_only_control.json'}")
+    path = write_report(args.out_dir, "question_only_control", {"budget": BUDGET, "targets": results, "counts": counts}, lines)
+    print(f"wrote {path}")
 
 
 if __name__ == "__main__":

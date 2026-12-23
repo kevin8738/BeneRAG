@@ -47,24 +47,19 @@ from benerag.analysis.errors import (
     sufficiency_agreement,
     sufficiency_judge_cases,
 )
-from benerag.io import append_records, read_scores, read_table, write_json
+from benerag.analysis.sources import add_error_arguments
+from benerag.io import append_records, read_scores, write_json
 from benerag.paths import (
-    canonical_frame_path,
-    canonical_split_path,
     distractor_contexts_path,
     errors_dir,
-    merged_branch_outputs_path,
-    run_stem,
-    score_file,
-    scores_dir,
 )
 from benerag.policy import router_threshold
+from benerag.router.frame import canonical_qids
 
 
 def cmd_cases(args: argparse.Namespace) -> None:
     args.tau = router_threshold(args.tau, args.frame, args.split, args.val_scores, args.score_column)
-    split = read_table(args.split)
-    qids = split.loc[split.split.eq("test"), "qid"].tolist()
+    qids = canonical_qids(args.split)
     rows = source_rows(args.branch_outputs, args.frame, qids)
     scores = read_scores(args.scores, qids, args.score_column)
     labels = error_labels(scores > args.tau, rows.llm_f1.to_numpy(float), rows.rag_f1.to_numpy(float))
@@ -133,14 +128,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("cases")
-    p.add_argument("--branch-outputs", type=Path, default=merged_branch_outputs_path())
-    p.add_argument("--frame", type=Path, default=canonical_frame_path())
-    p.add_argument("--split", type=Path, default=canonical_split_path())
+    add_error_arguments(p)
     p.add_argument("--contexts", type=Path, default=distractor_contexts_path())
-    p.add_argument("--scores", type=Path, default=scores_dir() / "benerag_s42_test.csv")
-    p.add_argument("--score-column", default="score")
-    p.add_argument("--tau", type=float, default=None, help="router threshold (default: the paper rule on --val-scores)")
-    p.add_argument("--val-scores", type=Path, default=score_file(run_stem("benerag"), "val"))
     p.add_argument("--out-dir", type=Path, default=errors_dir("sufficiency"))
     p = sub.add_parser("judge")
     p.add_argument("--cases-dir", type=Path, default=errors_dir("sufficiency"),

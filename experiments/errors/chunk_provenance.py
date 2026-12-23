@@ -17,13 +17,14 @@ from pathlib import Path
 import pandas as pd
 
 from benerag.analysis.error_taxonomy import chunk_provenance, read_contexts
-from benerag.io import read_table, write_jsonl
+from benerag.io import write_jsonl
 from benerag.paths import (
     canonical_split_path,
     distractor_contexts_path,
     errors_dir,
     source_questions_path,
 )
+from benerag.router.frame import canonical_qids
 
 
 def main() -> None:
@@ -34,8 +35,7 @@ def main() -> None:
     ap.add_argument("--split", type=Path, default=canonical_split_path())
     ap.add_argument("--out", type=Path, default=errors_dir("chunk_provenance.jsonl"))
     args = ap.parse_args()
-    split = read_table(args.split)
-    qids = split.loc[split.split.eq("test"), "qid"].tolist()
+    qids = canonical_qids(args.split)
     corpus = pd.read_csv(args.corpus, usecols=["qid", "dataset", "question", "source_document"], dtype={"qid": str})
     shown = chunk_provenance(corpus, qids, read_contexts(args.contexts, qids))
     write_jsonl(args.out, ({"qid": q, "shown": [list(x) for x in shown[q]]} for q in qids))

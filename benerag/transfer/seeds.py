@@ -13,9 +13,8 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from benerag.policy import invoke
+from benerag.router import SEEDS as SEEDS
 from benerag.stats import mean_sd, seed_ttest
-
-SEEDS = (42, 43, 44, 45, 46)
 
 
 def frozen_gain(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike, tau: float) -> float:

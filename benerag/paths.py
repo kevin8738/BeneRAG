@@ -59,11 +59,12 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from benerag.router import REFERENCE_SEED
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_ENV = "BENERAG_DATA"
 OUTPUTS_ENV = "BENERAG_OUTPUTS"
 SOURCE_TAG = "qwen35_9b"
-REFERENCE_SEED = 42
 
 
 def data_root() -> Path:

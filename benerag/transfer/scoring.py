@@ -17,9 +17,16 @@ import numpy as np
 import pandas as pd
 
 from benerag.io import read_table, write_table
+from benerag.paths import run_stem
+from benerag.router import REFERENCE_SEED
 from benerag.router.score import SCORE_BATCH, score_checkpoint
 
 TARGET_ROUTERS = ("benerag", "fc")
+
+
+def target_column(seed: int) -> str:
+    """Score-file column of a seed's router."""
+    return "benerag" if seed == REFERENCE_SEED else run_stem("benerag",seed)
 
 
 def score_texts(checkpoint: str | Path, texts: Sequence[str], device: str = "cpu",

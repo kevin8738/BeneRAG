@@ -50,6 +50,7 @@ from benerag.paths import (
     transfer_dir,
 )
 from benerag.policy import source_threshold
+from benerag.router.frame import canonical_qids
 
 # Row order of Table I.1: the source generator, then the unseen targets (Qwen2.5-7B is a target in Appendix I.1).
 GENERATOR_ORDER = ("qwen35", "qwen25", "llama", "exaone", "phi", "gpt41")
@@ -99,11 +100,6 @@ def load_config(path: Path | None) -> tuple[str, list[str], dict[str, GeneratorS
     return config["source"], list(config.get("order", specs)), specs
 
 
-def test_qids(split_path: Path) -> list[str]:
-    split = read_table(split_path)
-    return split.loc[split.split.eq("test"), "qid"].tolist()
-
-
 def source_features(frame_path: Path, qids: list[str]) -> pd.DataFrame:
     """Verbalized confidence and K=3 sample agreement (router inputs) of the source generator."""
     frame = read_table(frame_path, columns=["qid", "agreement_rate", "self_confidence_score"])
@@ -112,7 +108,7 @@ def source_features(frame_path: Path, qids: list[str]) -> pd.DataFrame:
 
 def run(args: argparse.Namespace) -> None:
     source, order, specs = load_config(args.generators)
-    qids = test_qids(args.split)
+    qids = canonical_qids(args.split)
     tau = args.tau if args.tau is not None else source_threshold(args.frame, args.split, args.val_scores,
                                                                  args.val_column)
     contexts = read_contexts(args.contexts, qids)
@@ -158,7 +154,7 @@ def main() -> None:
     ap.add_argument("--provenance", type=Path, default=errors_dir("chunk_provenance.jsonl"))
     ap.add_argument("--tau", type=float, default=None, help="router threshold (default: selected on validation)")
     ap.add_argument("--val-scores", type=Path, default=score_file(run_stem("benerag"), "val"))
-    ap.add_argument("--val-column", default="score")
+    ap.add_argument("--val-column", "--score-column", default="score")
     ap.add_argument("--out-dir", type=Path, default=errors_dir("taxonomy"))
     run(ap.parse_args())
 

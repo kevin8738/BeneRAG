@@ -27,11 +27,11 @@ import numpy as np
 import pandas as pd
 
 from benerag.cost.generator import TEMPLATE_KWARGS
+from benerag.data.chunking import CONTEXT_CHARS as CONTEXT_CHARS
 from benerag.generation.prompts import Messages, job_messages
 
 INPUT_WEIGHT = 0.25
 CONFIDENCE_OUTPUT_BOUND = 8
-CONTEXT_CHARS = 700
 MAX_SAMPLES = 5
 
 
