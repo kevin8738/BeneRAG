@@ -25,7 +25,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 
 from benerag.metrics import UTILITY_ALPHA
-from benerag.policy import UCALL_GRID, exact_budget_f1, select_threshold
+from benerag.policy import UCALL_GRID, select_threshold, single_budget_mask
 
 N_CALIBRATION = 2000
 N_SPLITS = 50
@@ -90,8 +90,9 @@ def summarize_rules(rows: pd.DataFrame) -> dict[str, dict[str, float]]:
 
 
 def matched_budget_f1(scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, budget: float = MATCHED_BUDGET) -> float:
-    """F1 at exactly one budget (a single seed-42 tie-break draw for that budget)."""
-    return exact_budget_f1(scores, llm_f1, rag_f1, budgets=(budget,))[budget]
+    """Table 18 uses a standalone draw, distinct from the three-budget comparison in Appendix H.6."""
+    mask = single_budget_mask(scores, budget)
+    return float(np.where(mask, np.asarray(rag_f1, dtype=float), np.asarray(llm_f1, dtype=float)).mean())
 
 
 def calibration_study(router_scores: ArrayLike, question_scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike,

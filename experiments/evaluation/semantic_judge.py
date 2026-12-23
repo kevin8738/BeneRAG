@@ -19,6 +19,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import threading
@@ -41,7 +42,7 @@ from benerag.analysis.judge import (
 )
 from benerag.analysis.reporting import write_result
 from benerag.analysis.sources import add_input_arguments, registry_from_args
-from benerag.io import read_branch_outputs, read_jsonl, sha256_file, write_json, write_jsonl
+from benerag.io import dumps_json, read_branch_outputs, read_json, read_jsonl, sha256_file, write_json, write_jsonl
 from benerag.paths import evaluation_dir, merged_branch_outputs_path
 from benerag.router import SEEDS
 from benerag.router.frame import load_split
@@ -70,40 +71,77 @@ def sample(args: argparse.Namespace) -> pd.DataFrame:
     return judged_sample(read_branch_outputs(args.merged, test["qid"], BRANCH_COLUMNS))
 
 
+def request_manifest(path: Path, n: int) -> dict:
+    return {"n": n, "requests_sha256": sha256_file(path), "judge_model": JUDGE_MODEL, "params": JUDGE_PARAMS}
+
+
+def checked_judgments(args: argparse.Namespace, requests: list[dict], *, preparing: bool = False) -> tuple[str, list[dict]]:
+    """Bind every judgment to the current answers, A/B order, prompts and judge settings."""
+    if not preparing:
+        manifest = read_json(args.requests.with_suffix(".manifest.json"))
+        if manifest != request_manifest(args.requests, len(requests)) or read_jsonl(args.requests) != requests:
+            raise ValueError("Judge requests or settings changed. Prepare a new run in a separate output directory.")
+    digest = hashlib.sha256(dumps_json([requests, JUDGE_MODEL, JUDGE_PARAMS], indent=None).encode()).hexdigest()
+    records = read_jsonl(args.judgments) if args.judgments.exists() else []
+    seen = set()
+    expected = {r["qid"]: r["llm_is_A"] for r in requests}
+    if len(expected) != len(requests):
+        raise ValueError("Duplicate question IDs in judge requests.")
+    for record in records:
+        qid = record.get("qid")
+        if (record.get("run_sha256") != digest or qid not in expected or qid in seen
+                or record.get("llm_is_A") != expected[qid]):
+            raise ValueError(f"{args.judgments}: duplicate or incompatible judgment for {qid}. Use a new output directory.")
+        if any(record.get(field) not in (0, 1, 2) for field in ("llm_rating", "rag_rating")):
+            raise ValueError(f"{args.judgments}: invalid rating for {qid}")
+        seen.add(qid)
+    return digest, records
+
+
 def prepare(args: argparse.Namespace) -> None:
     requests = judge_requests(sample(args))
+    checked_judgments(args, requests, preparing=True)
     write_jsonl(args.requests, requests)
-    write_json(args.requests.with_suffix(".manifest.json"),
-               {"n": len(requests), "requests_sha256": sha256_file(args.requests), "judge_model": JUDGE_MODEL,
-                "params": JUDGE_PARAMS})
+    write_json(args.requests.with_suffix(".manifest.json"), request_manifest(args.requests, len(requests)))
 
 
 def judge(args: argparse.Namespace) -> None:
     if not args.confirm_api:
         raise SystemExit("refused: pass --confirm-api to send the requests to the judge model")
-    from openai import OpenAI
-    requests = read_jsonl(args.requests)
-    done = {r["qid"] for r in read_jsonl(args.judgments)} if args.judgments.exists() else set()
+    requests = judge_requests(sample(args))
+    digest, records = checked_judgments(args, requests)
+    done = {r["qid"] for r in records}
     todo = [r for r in requests if r["qid"] not in done]
+    if not todo:
+        return
+    from openai import OpenAI
+
     client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
     lock = threading.Lock()
     args.judgments.parent.mkdir(parents=True, exist_ok=True)
 
-    def run(request: dict) -> None:
+    def run(request: dict) -> bool:
         record = judge_one(client, request)
         if record is None:
             print(f"no valid judgment for {request['qid']}", flush=True)
-            return
+            return False
         with lock, args.judgments.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record) + "\n")
+            stream.write(json.dumps({**record, "run_sha256": digest}) + "\n")
+
+        return True
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        list(pool.map(run, todo))
+        missing = len(todo) - sum(pool.map(run, todo))
+    if missing:
+        raise SystemExit(f"{missing} judgment(s) missing. Rerun judge to retry only the missing rows.")
 
 
 def score(args: argparse.Namespace) -> None:
     drawn = sample(args)
-    judged = judgment_table(read_jsonl(args.judgments), drawn["qid"])
+    _, records = checked_judgments(args, judge_requests(drawn))
+    if len(records) != len(drawn):
+        raise ValueError(f"{args.judgments}: {len(drawn) - len(records)} judgments missing")
+    judged = judgment_table(records, drawn["qid"])
     val, test = load_split(args.frame, "val"), load_split(args.frame, "test")
     token_benefit = test.set_index("qid").loc[judged["qid"], "y_benefit"].to_numpy(int)
     registry = registry_from_args(args)

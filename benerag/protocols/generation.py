@@ -16,6 +16,7 @@ needed to reproduce them.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -27,13 +28,15 @@ import pandas as pd
 from benerag.generation import hf
 from benerag.generation.prompts import RAG_SYSTEM, RAG_USER, job_prompt, render_chat_prompt
 from benerag.generation.settings import GENERATORS, RAG_DECODING, SEED_BASE, SOURCE_GENERATOR
-from benerag.io import iter_jsonl, sha256_file, write_json
-from benerag.protocols.inputs import chunk_rows, n_chunks
+from benerag.io import iter_jsonl, read_json, sha256_file, write_json
+from benerag.protocols.inputs import CHUNK_ROWS, chunk_rows, n_chunks
 
 SOURCE = GENERATORS[SOURCE_GENERATOR]
 MODEL_NAME, MODEL_REVISION = SOURCE.model, SOURCE.revision
 CHAT_TEMPLATE_KWARGS = SOURCE.chat_template_kwargs
 EOS_TOKENS = SOURCE.eos_tokens
+if EOS_TOKENS is None:
+    raise ValueError("The source protocol requires explicit end-of-turn tokens.")
 
 
 def build_prompt(tokenizer: object, question: str, context: str) -> str:
@@ -89,15 +92,74 @@ def chunk_done(parts_dir: Path, chunk: int) -> bool:
     return any(parts_dir.glob(f"done_c{chunk:03d}_*.json"))
 
 
-def run_chunk(inputs: pd.DataFrame, chunk: int, parts_dir: Path, worker: str, tokenizer: object, model: object,
-              batch_size: int, log: Callable[[str], None] = print) -> None:
+def run_spec(inputs: pd.DataFrame) -> dict:
+    """Settings verifiable on CPU, including the exact ordered questions and contexts."""
+    digest = hashlib.sha256()
+    for chunk in range(n_chunks(len(inputs))):
+        rows = chunk_rows(inputs, chunk)
+        encoded = rows.to_json(orient="split", index=False, force_ascii=False)
+        if encoded is None:
+            raise ValueError("Cannot record the protocol inputs.")
+        digest.update(encoded.encode())
+    return {
+        "inputs_sha256":digest.hexdigest(), "chunk_rows":CHUNK_ROWS,
+        "model":MODEL_NAME, "revision":MODEL_REVISION, "dtype":"float16",
+        "chat_template_kwargs":CHAT_TEMPLATE_KWARGS, "eos_tokens":list(EOS_TOKENS),
+        "prompts":{"rag":[RAG_SYSTEM,RAG_USER]}, "seed_rule":f"torch.manual_seed({SEED_BASE} + chunk) per chunk",
+        "decoding":RAG_DECODING.generate_kwargs(),
+    }
+
+
+def checked_part(parts_dir: Path, marker: dict) -> Path:
+    """Locate a completed answer file and verify that it has not changed."""
+    path = part_path(parts_dir, marker["chunk"], marker["worker"])
+    if not path.is_file() or sha256_file(path) != marker["sha256"]:
+        raise ValueError(f"{path.name}: content differs from its done marker")
+    return path
+
+
+def check_run(parts_dir: Path, spec: dict, settings: dict | None = None) -> None:
+    """Require one generation recipe across workers, including incomplete parts."""
+    expected = settings
+    hashes = {}
+    for path in sorted(parts_dir.glob("generation_settings_*.json")):
+        stored = read_json(path)
+        stored.pop("device", None)
+        if expected is None:
+            expected = stored
+        if stored != expected or any(stored.get(k) != v for k,v in spec.items()):
+            raise ValueError(f"{path}: inputs or generation settings changed. Use a new parts directory.")
+        worker = path.stem.removeprefix("generation_settings_")
+        hashes[worker] = sha256_file(path)
+    for part in parts_dir.glob("rag_c*_*.jsonl"):
+        if part.stem.split("_",2)[2] not in hashes:
+            raise ValueError(f"{part}: missing generation settings. Use a new parts directory.")
+    for path in parts_dir.glob("done_c*_*.json"):
+        marker = read_json(path)
+        worker = marker.get("worker")
+        if worker not in hashes or marker.get("settings_sha256") != hashes[worker] or path != done_path(parts_dir,marker["chunk"],worker):
+            raise ValueError(f"{path}: incompatible generation settings. Use a new parts directory.")
+        if settings is not None:
+            checked_part(parts_dir,marker)
+
+
+def _run_chunk(inputs: pd.DataFrame, chunk: int, parts_dir: Path, worker: str, tokenizer: object, model: object,
+              batch_size: int, settings_sha256: str, log: Callable[[str], None] = print) -> None:
     """Generate (or finish) one chunk and write its done marker."""
     import torch
 
     rows = chunk_rows(inputs, chunk)
     path = part_path(parts_dir, chunk, worker)
     path.parent.mkdir(parents=True, exist_ok=True)
-    committed = {r["key"] for r in iter_jsonl(path)} if path.exists() else set()
+    committed = set()
+    expected = set(rows["key"])
+    if path.exists():
+        for record in iter_jsonl(path):
+            if record.get("settings_sha256") != settings_sha256:
+                raise ValueError(f"{path}: partial answers belong to different settings")
+            if record["key"] not in expected or record["key"] in committed:
+                raise ValueError(f"{path}: invalid or duplicate partial answer key")
+            committed.add(record["key"])
     eos_ids, kwargs = decoding_kwargs(tokenizer)
     torch.manual_seed(SEED_BASE + chunk)
     with path.open("a", encoding="utf-8") as stream:
@@ -111,16 +173,16 @@ def run_chunk(inputs: pd.DataFrame, chunk: int, parts_dir: Path, worker: str, to
             prompts = [build_prompt(tokenizer, q, c) for q, c in zip(batch["question"], batch["context"], strict=True)]
             answers, cut = generate_batch(tokenizer, model, prompts, kwargs, eos_ids)
             for i, row in enumerate(batch.itertuples(index=False)):
-                record = {"key": row.key, "qid": row.qid, "answer": answers[i], "hit_max_new_tokens": bool(cut[i]),
+                record = {"settings_sha256": settings_sha256, "key": row.key, "qid": row.qid, "answer": answers[i], "hit_max_new_tokens": bool(cut[i]),
                           "chunk": chunk, "batch_start": start, "batch_size": batch_size, "worker": worker}
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
     written = list(iter_jsonl(path))
-    if len(written) != len(rows) or {r["key"] for r in written} != set(rows["key"]):
+    if len(written) != len(rows) or {r["key"] for r in written} != expected:
         raise RuntimeError(f"chunk {chunk}: {len(written)} answers for {len(rows)} inputs")
     write_json(done_path(parts_dir, chunk, worker), {
-        "chunk": chunk, "worker": worker, "rows": len(rows), "batch_size": batch_size, "sha256": sha256_file(path),
+        "settings_sha256": settings_sha256, "chunk": chunk, "worker": worker, "rows": len(rows), "batch_size": batch_size, "sha256": sha256_file(path),
         "empty_answers": sum(r["answer"] == "" for r in written),
         "hit_max_new_tokens": sum(r["hit_max_new_tokens"] for r in written)})
     log(f"chunk {chunk}: {len(rows)} answers")
@@ -130,23 +192,29 @@ def generate_protocol(inputs: pd.DataFrame, parts_dir: Path, tokenizer: object, 
                       worker: str = "local", chunks: range | None = None,
                       log: Callable[[str], None] = print) -> None:
     """Generate every chunk of ``chunks`` (default all) that no worker has finished."""
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    spec = run_spec(inputs)
+    settings = {**spec, **generation_settings(tokenizer, batch_size)}
+    check_run(parts_dir, spec, settings)
+    settings_path = parts_dir / f"generation_settings_{worker}.json"
+    if not settings_path.exists():
+        write_json(settings_path, {**settings, "device": str(getattr(model,"device","unknown"))})
+    settings_sha256 = sha256_file(settings_path)
     for chunk in chunks if chunks is not None else range(n_chunks(len(inputs))):
         if chunk_done(parts_dir, chunk):
             continue
         started = time.time()
-        run_chunk(inputs, chunk, parts_dir, worker, tokenizer, model, batch_size, log)
+        _run_chunk(inputs, chunk, parts_dir, worker, tokenizer, model, batch_size, settings_sha256, log)
         log(f"chunk {chunk} took {time.time() - started:.0f}s")
 
 
-def generation_settings(tokenizer: object, batch_size: int, device: str) -> dict[str, object]:
+def generation_settings(tokenizer: object, batch_size: int) -> dict[str, object]:
     """Record of the decoding setup written next to the answers."""
     import torch
     import transformers
 
     eos_ids, kwargs = decoding_kwargs(tokenizer)
-    return {"model": MODEL_NAME, "revision": MODEL_REVISION, "dtype": "float16", "device": device,
-            "batch_size": batch_size, "generate_kwargs": kwargs, "eos_tokens": list(EOS_TOKENS),
-            "eos_token_ids": eos_ids, "pad_token_id": tokenizer.pad_token_id,
-            "chat_template_kwargs": CHAT_TEMPLATE_KWARGS, "padding_side": tokenizer.padding_side,
-            "prompts": {"rag": [RAG_SYSTEM, RAG_USER]}, "seed_rule": "torch.manual_seed(42 + chunk) per chunk",
-            "torch": torch.__version__, "transformers": transformers.__version__}
+    return {"batch_size": batch_size, "generate_kwargs": kwargs, "eos_token_ids": eos_ids,
+            "pad_token_id": tokenizer.pad_token_id, "padding_side": tokenizer.padding_side,
+            "torch": str(torch.__version__), "transformers": transformers.__version__}

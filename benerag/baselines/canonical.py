@@ -53,7 +53,7 @@ def stem_exists(stem: str | Path | None) -> bool:
     if stem is None:
         return False
     source = ScoreSource.from_stem(stem)
-    return source.val.exists() and source.test.exists()
+    return all(path is not None and path.exists() for path in (source.val, source.test))
 
 
 def stem_scores(stem: str | Path, val: pd.DataFrame, test: pd.DataFrame, column: str = SCORE_COLUMN) -> ScoreSet:
@@ -87,7 +87,10 @@ def gold_answers(merged_outputs: Path, qids: Sequence[str]) -> list:
     gold = read_table(merged_outputs, columns=["qid", "gold_answers"], keep_default_na=False).set_index("qid")
     if not gold.index.is_unique:
         raise ValueError(f"{merged_outputs}: duplicate qids")
-    return gold["gold_answers"].reindex(list(qids)).tolist()
+    missing = pd.Index(qids).difference(gold.index)
+    if len(missing):
+        raise ValueError(f"{merged_outputs}: missing gold rows for {len(missing)} qids")
+    return gold.loc[list(qids), "gold_answers"].tolist()
 
 
 def _self_rag(inputs: BaselineInputs, val: pd.DataFrame, test: pd.DataFrame) -> ScoreSet | None:

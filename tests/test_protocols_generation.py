@@ -1,5 +1,9 @@
+import pandas as pd
+import pytest
+
 from benerag.generation.prompts import job_messages
 from benerag.protocols import generation as G
+from benerag.protocols.collect import merge_answers
 
 
 class FakeTokenizer:
@@ -39,3 +43,71 @@ def test_chunk_paths(tmp_path):
     assert not G.chunk_done(tmp_path, 3)
     G.done_path(tmp_path, 3, "w").write_text("{}", encoding="utf-8")
     assert G.chunk_done(tmp_path, 3)
+
+
+@pytest.fixture
+def inputs():
+    return pd.DataFrame({"key":["a","b"],"qid":["a","b"],"split":["test"]*2,"dataset":["d"]*2,
+                         "question":["Who?", "When?"],"context":["Paris", "Yesterday"]})
+
+
+def test_protocol_resume_and_collection_are_bound_to_inputs(tmp_path, monkeypatch, inputs):
+    calls = []
+    def generate(tok, model, prompts, kwargs, eos):
+        calls.append(prompts)
+        return ["yes"]*len(prompts), [False]*len(prompts)
+    monkeypatch.setattr(G,"generate_batch",generate)
+    def run(rows, size=2, worker="w"):
+        G.generate_protocol(rows,tmp_path,FakeTokenizer(),None,size,worker)
+    run(inputs)
+    run(inputs,worker="second")
+    assert len(calls)==1
+    assert merge_answers(inputs,tmp_path)["answer"].tolist()==["yes","yes"]
+    for changed in [inputs.assign(context=["London", "Yesterday"]),inputs.iloc[::-1]]:
+        with pytest.raises(ValueError):
+            run(changed)
+        with pytest.raises(ValueError):
+            merge_answers(changed,tmp_path)
+    with pytest.raises(ValueError):
+        run(inputs, size=1,worker="new")
+    monkeypatch.setattr(G,"MODEL_REVISION","changed")
+    with pytest.raises(ValueError):
+        run(inputs)
+    with pytest.raises(ValueError):
+        merge_answers(inputs,tmp_path)
+    assert len(calls)==1
+
+
+def test_protocol_interruption_preserves_original_batch(tmp_path,monkeypatch,inputs):
+    calls = []
+    def generate(tok, model, prompts, kwargs, eos):
+        calls.append(prompts)
+        if len(calls)==2:
+            raise RuntimeError("interrupted")
+        return ["yes"], [False]
+    monkeypatch.setattr(G,"generate_batch",generate)
+    def run(rows):
+        G.generate_protocol(rows,tmp_path,FakeTokenizer(),None,1)
+    with pytest.raises(RuntimeError,match="interrupted"):
+        run(inputs)
+    original = {p:p.read_bytes() for p in tmp_path.iterdir()}
+    with pytest.raises(ValueError):
+        run(inputs.assign(question=["Changed","When?"]))
+    assert {p:p.read_bytes() for p in tmp_path.iterdir()}==original
+    run(inputs)
+    assert len(calls)==3
+    assert G.chunk_done(tmp_path,0)
+
+
+def test_resume_rejects_unbound_or_corrupted_answers(tmp_path,monkeypatch,inputs):
+    monkeypatch.setattr(G,"generate_batch",lambda *args:(["yes","yes"],[False,False]))
+    G.generate_protocol(inputs,tmp_path,FakeTokenizer(),None,2)
+    part = G.part_path(tmp_path,0,"local")
+    part.write_text("{}\n",encoding="utf-8")
+    with pytest.raises(ValueError,match="differs"):
+        G.generate_protocol(inputs,tmp_path,FakeTokenizer(),None,2)
+    (tmp_path/"generation_settings_local.json").unlink()
+    with pytest.raises(ValueError,match="missing generation settings"):
+        G.generate_protocol(inputs,tmp_path,FakeTokenizer(),None,2)
+    with pytest.raises(ValueError,match="missing generation settings"):
+        merge_answers(inputs,tmp_path)

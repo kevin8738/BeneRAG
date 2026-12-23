@@ -118,24 +118,34 @@ def budget_label(budget: float) -> str:
     return f"{round(budget * 100)}%"
 
 
+def _budget_mask(scores: np.ndarray, budget: float, ties: np.ndarray) -> np.ndarray:
+    order = np.lexsort((ties, -scores))
+    mask = np.zeros(len(scores), dtype=bool)
+    mask[order[:round(budget * len(scores))]] = True
+    return mask
+
+
+def single_budget_mask(scores: ArrayLike, budget: float, seed: int = TIE_SEED) -> np.ndarray:
+    """Standalone draw used by Table 18 and the matched-count control in Appendix I.1."""
+    values = np.asarray(scores, dtype=float)
+    return _budget_mask(values, budget, np.random.default_rng(seed).random(len(values)))
+
+
 def exact_budget_masks(scores: ArrayLike, budgets: Sequence[float] = BUDGETS,
                        seed: int = TIE_SEED) -> dict[float, np.ndarray]:
-    """Exact-budget retrieval masks (Appendix D.1): the top round(b N) questions at each budget, with seeded random
-    tie breaking.
-
-    One fresh generator per call; one ``rng.random(N)`` per budget, in the order given. Pass the default budgets to
-    reproduce the paper's draws even when only one budget is needed.
+    """Select top round(b N) questions. Standard budgets keep their Appendix D.1 draw even when
+    filtered or reordered. Custom budgets consume a separate stream in the supplied order.
     """
-    scores = np.asarray(scores, dtype=float)
-    n = len(scores)
+    values = np.asarray(scores, dtype=float)
     rng = np.random.default_rng(seed)
-    masks = {}
-    for budget in budgets:
-        order = np.lexsort((rng.random(n), -scores))
-        mask = np.zeros(n, dtype=bool)
-        mask[order[:int(round(budget * n))]] = True
-        masks[budget] = mask
-    return masks
+    # Draw even for omitted budgets so a 50% comparison always uses the second draw.
+    draws = {}
+    for budget in BUDGETS:
+        ties = rng.random(len(values))
+        if budget in budgets:
+            draws[budget] = ties
+    custom = np.random.default_rng(seed)
+    return {b: _budget_mask(values, b, draws[b] if b in draws else custom.random(len(values))) for b in budgets}
 
 
 def exact_budget_f1(scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, budgets: Sequence[float] = BUDGETS,

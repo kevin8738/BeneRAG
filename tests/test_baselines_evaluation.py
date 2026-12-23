@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from benerag.baselines import rowen
-from benerag.baselines.canonical import fixed_policies, reference_policy
+from benerag.baselines.canonical import fixed_policies, gold_answers, reference_policy
 from benerag.baselines.evaluation import BaselineResult, evaluate_rule, gain_columns, paired_gains, per_question_f1
 from benerag.baselines.registry import decision_rule
 from benerag.io import append_records, read_records, records_field
@@ -86,3 +86,11 @@ def test_rowen_measured_overhead():
 def test_rowen_batches_of_a_shard():
     assert rowen.batch_indices(50, shard=1, num_shards=2) == [1, 3]
     assert rowen.batch_indices(50, shard=0, num_shards=1) == [0, 1, 2, 3, 4]
+
+
+def test_self_rag_requires_each_gold_row_but_allows_empty_answers(tmp_path):
+    path = tmp_path / "gold.csv"
+    pd.DataFrame({"qid": ["a", "b"], "gold_answers": ["", '["Berlin"]']}).to_csv(path, index=False)
+    assert gold_answers(path, ["b", "a"]) == ['["Berlin"]', ""]
+    with pytest.raises(ValueError, match="missing"):
+        gold_answers(path, ["b", "missing"])

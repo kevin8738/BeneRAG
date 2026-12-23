@@ -9,7 +9,7 @@ rows.
 
 Inputs:  <data>/targets/inputs.jsonl (build_target_inputs.py); conf jobs: the llm output (--first-samples)
 Outputs: <data>/targets/observations/<generator>_<job>.jsonl (<generator>_llm_extra.jsonl,
-         <generator>_conf_requery.jsonl); RAG reruns with --limit N use checks/<generator>_rag_N.jsonl.
+         <generator>_conf_requery.jsonl); runs with --limit N use checks/<output stem>_N.jsonl.
 
 Example:
     python experiments/generation/generate_api_observations.py --generator gpt41 --job llm --confirm-api
@@ -34,14 +34,20 @@ EXTRA_SOURCES = {"rag": lambda rows, args: dict(zip(rows["qid"], rows["context"]
 
 def first_sample_files(args: argparse.Namespace) -> list[Path]:
     """No-retrieval outputs whose first samples the confidence prompts ask about."""
-    return args.first_samples or [observations_dir() / f"{args.generator}_llm.jsonl"]
+    if args.first_samples:
+        return args.first_samples
+    samples = output_file(args, "llm")
+    if args.limit is not None and not samples.exists():
+        samples = observations_dir() / f"{args.generator}_llm.jsonl"
+    return [samples]
 
 
-def output_file(args: argparse.Namespace) -> Path:
-    """Separate Appendix I.1 reruns from the original target answers."""
-    if args.job == "rag" and args.limit is not None:
-        return observations_dir() / "checks" / f"{args.generator}_rag_{args.limit}.jsonl"
-    name = OUTPUT_NAMES.get(args.job, "{generator}_{job}.jsonl").format(generator=args.generator, job=args.job)
+def output_file(args: argparse.Namespace, job: str | None = None) -> Path:
+    """Keep checks and partial runs separate from the full observations."""
+    job = job or args.job
+    name = OUTPUT_NAMES.get(job, "{generator}_{job}.jsonl").format(generator=args.generator, job=job)
+    if args.limit is not None:
+        return observations_dir() / "checks" / f"{Path(name).stem}_{args.limit}.jsonl"
     return observations_dir() / name
 
 

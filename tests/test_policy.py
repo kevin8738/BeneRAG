@@ -50,9 +50,6 @@ def test_exact_budget_masks_sizes_and_draw_order():
     s = np.round(rng.random(1000), 1)
     masks = exact_budget_masks(s)
     assert [int(m.sum()) for m in masks.values()] == [300, 500, 700]
-    # the 70% mask depends on the 30% and 50% draws before it: requesting it alone changes the tie breaking
-    alone = exact_budget_masks(s, budgets=(0.7,))[0.7]
-    assert int(alone.sum()) == 700
     ref = np.random.default_rng(42)
     for b in BUDGETS:
         order = np.lexsort((ref.random(1000), -s))
@@ -67,3 +64,13 @@ def test_budget_f1():
     rag = np.array([1.0, 0.0, 0.5, 1.0])
     f1 = exact_budget_f1(s, llm, rag, budgets=(0.5,))
     assert f1[0.5] == pytest.approx(1.0 / 4 * (1 + 1 + 0.5 + 1))
+
+
+def test_standard_budgets_keep_their_draw_when_filtered_or_reordered():
+    scores = np.full(50, 0.4)
+    reference = exact_budget_masks(scores)
+    for budgets in [(0.5,), (0.7, 0.3), (0.5, 0.3, 0.7)]:
+        masks = exact_budget_masks(scores, budgets)
+        assert list(masks) == list(budgets)
+        for budget, mask in masks.items():
+            np.testing.assert_array_equal(mask, reference[budget])

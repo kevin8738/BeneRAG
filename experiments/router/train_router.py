@@ -29,7 +29,8 @@ import pandas as pd
 
 from benerag.io import read_table, sha256_file, write_json
 from benerag.labels import BENEFIT_EPS, WEIGHT_FLOOR
-from benerag.paths import canonical_frame_path, checkpoints_dir, scores_dir
+from benerag.paths import canonical_frame_path, checkpoints_dir, run_stem, scores_dir
+from benerag.router import REFERENCE_SEED
 from benerag.router.score import write_run_scores
 from benerag.router.serialize import TEXT_VARIANTS
 from benerag.router.train import ESTIMATORS, TrainConfig, train_router
@@ -41,7 +42,7 @@ def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--estimator", required=True, choices=sorted(ESTIMATORS))
     ap.add_argument("--frame", default=str(canonical_frame_path()))
-    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--seed", type=int, default=REFERENCE_SEED)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--eps", type=float, default=BENEFIT_EPS, help="benefit-label margin (weight floor stays 0.05)")
     ap.add_argument("--text-variant", choices=sorted(TEXT_VARIANTS), help="override the estimator's input text")
@@ -89,14 +90,17 @@ def main() -> None:
     args = parse_args()
     if args.device == "cpu":
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
-    stem = f"{args.estimator}{'_' + args.tag if args.tag else ''}_s{args.seed}"
+    stem = run_stem(args.estimator, args.seed, args.tag)
     out_dir = Path(args.out_dir)
-    targets = [out_dir / f"{stem}_val.csv", out_dir / f"{stem}_test.csv", out_dir / f"{stem}.json"]
-    if any(p.exists() for p in targets) and not args.overwrite:
-        raise SystemExit(f"refusing to overwrite {[str(p) for p in targets if p.exists()]}; pass --overwrite")
+    record_path = out_dir / f"{stem}.json"
+    targets = [out_dir / f"{stem}_val.csv", out_dir / f"{stem}_test.csv", record_path]
     ckpt = None
     if args.save_ckpt is not None:
         ckpt = Path(args.save_ckpt) if args.save_ckpt else checkpoints_dir() / f"{stem}.pt"
+        targets.append(ckpt)
+    existing = [str(p) for p in targets if p.exists()]
+    if existing and not args.overwrite:
+        raise SystemExit(f"refusing to overwrite {existing}; pass --overwrite")
     frame = load_frame(args)
     config = TrainConfig(seed=args.seed)
     start = time.time()
@@ -104,7 +108,7 @@ def main() -> None:
                           text_variant=args.text_variant, checkpoint_path=ckpt, tag=stem)
     paths = write_run_scores(out_dir, stem, result.val_frame, result.val_scores, result.test_frame,
                              result.test_scores)
-    write_json(targets[2], run_record(args, config, result, time.time() - start, paths))
+    write_json(record_path, run_record(args, config, result, time.time() - start, paths))
     log.info("%s done -> %s", stem, out_dir)
 
 

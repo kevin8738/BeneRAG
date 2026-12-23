@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from benerag.generation.records import settings_path
 from benerag.io import iter_jsonl, read_json
 from benerag.router.frame import K_SAMPLES
 from benerag.text import exact_match, majority_answer, parse_gold_answers, token_f1
@@ -80,7 +81,11 @@ def check_generation_settings(raw_dir: str | Path, expected: Mapping[str, Mappin
     """Problems found in the per-shard ``generation_settings_<job>_<shard>.json`` files (empty list = consistent)."""
     problems = []
     for job, decoding in expected.items():
-        for path in sorted(Path(raw_dir).glob(f"generation_settings_{job}_*.json")):
+        for output in raw_files(raw_dir, job):
+            path = settings_path(output)
+            if not path.is_file():
+                problems.append(f"{output.name}: missing {path.name}")
+                continue
             settings = read_json(path)
             kwargs = settings.get("generate_kwargs", {})
             problems += [f"{path.name}: {k}={kwargs.get(k)!r}, expected {v!r}"

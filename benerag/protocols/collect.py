@@ -15,7 +15,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from benerag.io import iter_jsonl, read_json, sha256_file
+from benerag.io import iter_jsonl, read_json
+from benerag.protocols.generation import check_run, checked_part, run_spec
 from benerag.protocols.inputs import chunk_rows, n_chunks
 from benerag.router.frame import csv_roundtrip_floats, rescore_retrieval_branch
 from benerag.text import parse_gold_answers, token_f1
@@ -27,10 +28,7 @@ def chunk_answers(parts_dir: Path, chunk: int, expected_keys: set[str]) -> list[
     if len(markers) != 1:
         raise ValueError(f"chunk {chunk}: {len(markers)} done markers (need exactly one)")
     marker = read_json(markers[0])
-    part = Path(parts_dir) / f"rag_c{chunk:03d}_{marker['worker']}.jsonl"
-    if sha256_file(part) != marker["sha256"]:
-        raise ValueError(f"{part.name}: content differs from its done marker")
-    records = list(iter_jsonl(part))
+    records = list(iter_jsonl(checked_part(parts_dir,marker)))
     keys = [r["key"] for r in records]
     if len(keys) != len(set(keys)) or set(keys) != expected_keys:
         raise ValueError(f"chunk {chunk}: incomplete or duplicate answers")
@@ -39,6 +37,7 @@ def chunk_answers(parts_dir: Path, chunk: int, expected_keys: set[str]) -> list[
 
 def merge_answers(inputs: pd.DataFrame, parts_dir: Path) -> pd.DataFrame:
     """One answer per input row, in input order (all chunks must be finished)."""
+    check_run(parts_dir, run_spec(inputs))
     by_key: dict[str, dict] = {}
     for chunk in range(n_chunks(len(inputs))):
         expected = set(chunk_rows(inputs, chunk)["key"])

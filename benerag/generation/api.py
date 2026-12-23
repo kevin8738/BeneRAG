@@ -24,7 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from benerag.generation.prompts import job_prompt
+from benerag.generation.prompts import PROMPT_TEMPLATES, job_prompt
+from benerag.generation.records import bind_generation, completed_qids, require_first_samples
 from benerag.text import majority_answer
 
 CLAUDE_CONFIDENCE_MODEL = "claude-sonnet-4-5-20250929"
@@ -155,13 +156,14 @@ def run_api_job(generator, job: str, rows: Sequence[Mapping], extra: Mapping[str
                 workers: int = 8) -> int:
     """Request every row not yet in ``out_path`` with a thread pool; returns the number of failed rows."""
     request = generator.requests[job]
-    done = set()
-    if out_path.exists():
-        done = {json.loads(line)["qid"] for line in out_path.read_text(encoding="utf-8").splitlines() if line.strip()}
+    if PROMPT_JOB[job] == "conf":
+        require_first_samples((r["qid"] for r in rows), extra)
+    settings = {"job": job, "model": request.model or generator.model, "params": request.params,
+                "calls": request.calls, "prompt": list(PROMPT_TEMPLATES[PROMPT_JOB[job]])}
+    inputs = ((r["qid"], r["question"], extra.get(r["qid"])) for r in rows)
+    bind_generation(out_path, settings, inputs)
+    done = completed_qids(out_path, {r["qid"] for r in rows})
     todo = [r for r in rows if r["qid"] not in done]
-    if PROMPT_JOB[job] == "conf" and any(extra.get(r["qid"]) is None for r in todo):
-        raise ValueError("missing first sample for a pending confidence request. Finish the llm job first.")
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     lock, failures = threading.Lock(), [0]
 
     def one(row: Mapping) -> None:

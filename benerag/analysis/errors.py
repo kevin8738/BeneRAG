@@ -28,7 +28,7 @@ from numpy.typing import ArrayLike
 
 from benerag.io import iter_complete_records, sha256_file
 from benerag.labels import BENEFIT_EPS
-from benerag.policy import TIE_SEED, exact_budget_masks
+from benerag.policy import TIE_SEED, single_budget_mask
 from benerag.stats import BOOTSTRAP_REPLICATES, BOOTSTRAP_SEED, bootstrap_index_stream, bootstrap_means, percentile_ci
 from benerag.text import majority_answer, normalize_answer, parse_gold_answers, parse_list, token_f1
 
@@ -59,7 +59,7 @@ def matched_count_mask(scores: ArrayLike, k: int, seed: int = TIE_SEED) -> np.nd
     one draw from a fresh generator)."""
     scores = np.asarray(scores, dtype=float)
     budget = k / len(scores)
-    mask = exact_budget_masks(scores, budgets=(budget,), seed=seed)[budget]
+    mask = single_budget_mask(scores, budget, seed)
     if int(mask.sum()) != k:
         raise ValueError(f"matched mask retrieves {int(mask.sum())} questions, expected {k}")
     return mask

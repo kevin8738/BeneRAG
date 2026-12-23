@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +30,7 @@ import torch
 from torch.nn import functional as F
 
 from benerag.labels import BENEFIT_EPS, WEIGHT_FLOOR, benefit_label, correctness_label, magnitude_weights
+from benerag.router import REFERENCE_SEED
 from benerag.router.frame import split_frame
 from benerag.router.model import ENCODER_NAME, BenefitRouter, load_tokenizer, make_deterministic, tokenize
 from benerag.router.serialize import MAX_TOKENS, restrict_texts
@@ -41,7 +42,7 @@ log = logging.getLogger(__name__)
 class TrainConfig:
     """Optimization settings of Appendix C.1, shared by every estimator."""
 
-    seed: int = 42
+    seed: int = REFERENCE_SEED
     epochs: int = 2
     batch_size: int = 32
     lr: float = 2e-5
@@ -187,7 +188,9 @@ def train_router(frame: pd.DataFrame, estimator: Estimator, config: TrainConfig 
                  checkpoint_path: str | Path | None = None, tag: str = "") -> TrainResult:
     """Train one estimator on the frame's train rows and score its validation and test rows (Eq. (5))."""
     config = config or TrainConfig()
-    parts = split_frame(prepare_inputs(frame, estimator, eps, text_variant))
+    if text_variant is not None:
+        estimator = replace(estimator, text_variant=text_variant)
+    parts = split_frame(prepare_inputs(frame, estimator, eps))
     tokenizer = load_tokenizer(config.encoder)
     make_deterministic(config.seed)
     model = BenefitRouter(config.encoder).to(device)

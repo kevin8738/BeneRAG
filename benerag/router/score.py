@@ -16,7 +16,11 @@ import pandas as pd
 import torch
 
 from benerag.io import write_scores
+from benerag.paths import run_stem
+from benerag.router import REFERENCE_SEED
 from benerag.router.model import BenefitRouter, load_tokenizer, make_deterministic, tokenize
+from benerag.router.serialize import TEXT_VARIANTS, restrict_texts
+from benerag.router.train import ESTIMATORS
 
 SCORE_BATCH = 64
 
@@ -50,14 +54,44 @@ def score_texts(model: BenefitRouter, tokenizer, texts: Sequence[str], max_len: 
     return np.concatenate(out) if out else np.zeros(0, dtype=np.float32)
 
 
+def _checkpoint_variant(path: str | Path, payload: Mapping) -> str:
+    """Released Q-B/Q-C files only contain the weights, encoder and maximum length."""
+    if "text_variant" in payload:
+        return payload["text_variant"]
+    estimator = ESTIMATORS.get(payload.get("estimator"))
+    if estimator is not None:
+        return estimator.text_variant
+    if Path(path).stem in {run_stem("qb"), run_stem("qc")}:
+        return "question"
+    return "full"
+
+
+class CheckpointScorer:
+    """One loaded router, including its training input fields unless explicitly overridden."""
+
+    def __init__(self, checkpoint: str | Path, device: str = "cpu", batch_size: int = SCORE_BATCH,
+                 *, text_variant: str | None = None):
+        payload = load_checkpoint(checkpoint)
+        self.text_variant = _checkpoint_variant(checkpoint, payload) if text_variant is None else text_variant
+        if self.text_variant not in TEXT_VARIANTS:
+            raise ValueError(f"Unknown checkpoint input variant {self.text_variant!r}")
+        make_deterministic(int(payload.get("seed", REFERENCE_SEED)))
+        self.tokenizer = load_tokenizer(payload["encoder"])
+        self.model = router_from_checkpoint(payload)
+        self.max_len = int(payload["max_len"])
+        self.device, self.batch_size = device, batch_size
+
+    def score_texts(self, texts: Sequence[str]) -> np.ndarray:
+        """Apply the checkpoint's input variant to serialized observations, in order."""
+        if self.text_variant != "full":
+            texts = restrict_texts(texts, self.text_variant)
+        return score_texts(self.model, self.tokenizer, texts, self.max_len, self.device, self.batch_size)
+
+
 def score_checkpoint(path: str | Path, texts: Sequence[str], device: str = "cpu",
-                     batch_size: int = SCORE_BATCH) -> np.ndarray:
+                     batch_size: int = SCORE_BATCH, *, text_variant: str | None = None) -> np.ndarray:
     """Load a checkpoint and score the texts with deterministic kernels (Appendix C.3)."""
-    payload = load_checkpoint(path)
-    make_deterministic(int(payload.get("seed", 42)))
-    tokenizer = load_tokenizer(payload["encoder"])
-    model = router_from_checkpoint(payload)
-    return score_texts(model, tokenizer, texts, int(payload["max_len"]), device, batch_size)
+    return CheckpointScorer(path, device, batch_size, text_variant=text_variant).score_texts(texts)
 
 
 def write_run_scores(out_dir: str | Path, stem: str, val: pd.DataFrame, val_scores: np.ndarray,

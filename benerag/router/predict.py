@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 
@@ -20,8 +19,7 @@ from benerag.generation.confidence import parse_unified
 from benerag.generation.prompts import Messages, job_messages
 from benerag.policy import invoke
 from benerag.router.frame import K_SAMPLES
-from benerag.router.model import load_tokenizer, make_deterministic
-from benerag.router.score import SCORE_BATCH, load_checkpoint, router_from_checkpoint, score_texts
+from benerag.router.score import CheckpointScorer
 from benerag.router.serialize import serialize_observation
 
 SOURCE_TAU = 0.57
@@ -54,21 +52,12 @@ def observation_messages(question: str, first_sample: str | None = None) -> dict
     return messages
 
 
-class RouterPredictor:
+class RouterPredictor(CheckpointScorer):
     """A released router checkpoint: routing scores b_theta(q) and retrieval decisions for observations."""
-
-    def __init__(self, checkpoint: str | Path, device: str = "cpu", batch_size: int = SCORE_BATCH):
-        payload = load_checkpoint(checkpoint)
-        make_deterministic(int(payload.get("seed", 42)))
-        self.tokenizer = load_tokenizer(payload["encoder"])
-        self.model = router_from_checkpoint(payload)
-        self.max_len = int(payload["max_len"])
-        self.device, self.batch_size = device, batch_size
 
     def scores(self, observations: Sequence[Observation]) -> np.ndarray:
         """Routing scores b_theta(q) in [0, 1] (Eq. (5)), one per observation."""
-        texts = [o.text() for o in observations]
-        return score_texts(self.model, self.tokenizer, texts, self.max_len, self.device, self.batch_size)
+        return self.score_texts([o.text() for o in observations])
 
     def decide(self, observations: Sequence[Observation], tau: float = SOURCE_TAU) -> np.ndarray:
         """Retrieval decisions r(q) = 1[b_theta(q) > tau] (Eq. (6))."""

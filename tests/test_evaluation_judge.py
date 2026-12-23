@@ -1,8 +1,11 @@
 import json
+import sys
+from argparse import Namespace
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from benerag.analysis.judge import (
     JUDGE_MODEL,
@@ -14,6 +17,7 @@ from benerag.analysis.judge import (
     policy_judgments,
     router_free_metrics,
 )
+from experiments.evaluation import semantic_judge as cli
 
 
 def branches(n=200, seed=0):
@@ -69,3 +73,67 @@ def test_scoring():
     pol = policy_judgments(judged, np.array([False, True]))
     assert pol["semantic all BeneRAG"] == 1.0 and pol["semantic skipped Always RAG"] == 0.0
     assert pol["n_skip"] == 1 and pol["n_invoke"] == 1
+
+
+def test_semantic_judge_rejects_stale_inputs_before_paid_calls_or_scoring(tmp_path,monkeypatch):
+    args=Namespace(requests=tmp_path/"requests.jsonl",judgments=tmp_path/"judgments.jsonl",confirm_api=True,workers=1)
+    drawn=judged_sample(branches(),n=2)
+    monkeypatch.setattr(cli,"sample",lambda _:drawn)
+    calls=[]
+    def client(**kwargs):
+        calls.append(True)
+        return FakeClient('{"A": 2, "B": 1}')
+    monkeypatch.setitem(sys.modules,"openai", SimpleNamespace(OpenAI=client))
+    monkeypatch.setenv("OPENAI_API_KEY","unused")
+    cli.prepare(args)
+    cli.judge(args)
+    cli.judge(args)
+    assert len(calls)==1 and len(args.judgments.read_text().splitlines())==2
+    original={p:p.read_bytes() for p in tmp_path.iterdir()}
+    drawn.loc[0,"rag_answer"]="replacement"
+    for action in [cli.prepare,cli.judge,cli.score]:
+        with pytest.raises(ValueError):
+            action(args)
+    assert original=={p:p.read_bytes() for p in tmp_path.iterdir()}
+    drawn.loc[0,"rag_answer"]=""
+    args.requests.write_text("{}\n",encoding="utf-8")
+    with pytest.raises(ValueError):
+        cli.judge(args)
+    args.requests.write_bytes(original[args.requests])
+    args.judgments.write_text("{}\n",encoding="utf-8")
+    with pytest.raises(ValueError):
+        cli.score(args)
+    args.judgments.write_bytes(original[args.judgments])
+    monkeypatch.setitem(cli.JUDGE_PARAMS,"temperature",1.0)
+    for action in [cli.judge,cli.score]:
+        with pytest.raises(ValueError):
+            action(args)
+    assert len(calls)==1
+
+
+def test_missing_judgments_signal_failure_and_retry_only_pending(tmp_path, monkeypatch):
+    args = Namespace(requests=tmp_path/"requests.jsonl", judgments=tmp_path/"judgments.jsonl",
+                           confirm_api=True, workers=1)
+    drawn = judged_sample(branches(), n=2)
+    monkeypatch.setattr(cli, "sample", lambda _: drawn)
+    calls = []
+    client = FakeClient('{"A": 2, "B": 1}')
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **kw: client))
+    monkeypatch.setenv("OPENAI_API_KEY", "unused")
+
+    def flaky_judge(client, request):
+        calls.append(request["qid"])
+        return None if len(calls)==1 else judge_one(client,request)
+
+    monkeypatch.setattr(cli,"judge_one",flaky_judge)
+    cli.prepare(args)
+    with pytest.raises(SystemExit, match="1 judgment"):
+        cli.judge(args)
+    cli.judge(args)
+    assert calls == [*drawn.qid, drawn.qid.iloc[0]]
+    records = cli.read_jsonl(args.judgments)
+    records[0]["rag_rating"] = 5
+    cli.write_jsonl(args.judgments, records)
+    with pytest.raises(ValueError, match="rating"):
+        cli.judge(args)
+    assert len(calls)==3

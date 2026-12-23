@@ -5,6 +5,29 @@ its appendices. Use the [manuscript map](manuscript_map.md) to find the script, 
 any table or figure. Run the Bash examples from the repository root after [installation](../README.md#installation).
 They assume the default `data/` and `outputs/` directories and a CUDA GPU for generation and training.
 
+## Resuming a run
+
+Keep the settings files beside the generated data. Rerun the same command to resume an interrupted job.
+If inputs or settings change, or old files lack the information needed to verify them, keep those files and
+choose a fresh output location. A new run that uses an API can incur charges.
+
+- Branch and API generation record the ordered inputs and generation settings beside the output. Use
+  `--out` for a separate file. Partial runs with `--limit` or `--set` default to a `checks/` subdirectory,
+  except for the extra test samples in Appendix I.1, which keep their `*_llm_extra.jsonl` paths.
+- Use the same `--parts-dir` for protocol generation and collection. Every worker must use the same
+  input order, model revision, decoding settings and batch size.
+- For semantic evaluation, use the same `--merged`, `--frame` and `--out-dir` across `prepare`, `judge` and
+  `score`. A retry requests only missing judgments. A different set of answers requires a fresh output directory.
+- Training protects existing scores, run records and checkpoints. Use a new `--tag` for a separate run.
+  Pass `--overwrite` only to replace the corresponding outputs deliberately.
+
+## Exact budgets and ties
+
+The 30%, 50% and 70% comparisons use successive draws from a fresh NumPy generator seeded with 42
+for each score vector. The 50% comparison in Appendix H.6 therefore keeps the second draw even when
+reported alone. Table 18 and the matched-count control in Appendix I.1 each use a standalone draw.
+This distinction matters only when equal scores straddle the cutoff.
+
 ## Canonical inputs
 
 Start with the [quickstart](../README.md#quickstart) through step 3, including training the seed-42 router.

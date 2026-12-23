@@ -32,3 +32,41 @@ def test_failed_or_invalid_batch_never_reports_success(tmp_path, monkeypatch, op
         cli.main()
     if options:
         run.assert_not_called()
+
+
+def test_api_retry_only_requests_missing_rows_and_refuses_different_contexts(tmp_path):
+    from benerag.generation.api import OPENAI_REQUESTS, Reply
+
+    generator = Mock(requests=OPENAI_REQUESTS, model="fixture")
+    generator.replies.side_effect = [[Reply("a")], RuntimeError("retry later"), [Reply("b")]]
+    rows = [{"qid": q, "question": "Who?"} for q in ("a", "b")]
+    path = tmp_path / "answer.jsonl"
+    extra = {"a": "one", "b": "two"}
+    assert run_api_job(generator, "rag", rows, extra, path, workers=1) == 1
+    assert run_api_job(generator, "rag", rows, extra, path, workers=1) == 0
+    assert generator.replies.call_count == 3
+    saved = path.read_bytes()
+    with pytest.raises(ValueError, match="resume"):
+        run_api_job(generator, "rag", rows, dict(extra, a="changed"), path, workers=1)
+    generator.model = "replacement"
+    with pytest.raises(ValueError, match="resume"):
+        run_api_job(generator, "rag", rows, extra, path, workers=1)
+    assert generator.replies.call_count == 3
+    assert path.read_bytes() == saved
+
+
+def test_limited_api_confidence_uses_matching_samples_or_originals(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    monkeypatch.setenv("BENERAG_DATA", str(tmp_path))
+    args = Namespace(generator="claude", job="conf_requery", limit=20, first_samples=[])
+    directory = tmp_path / "targets" / "observations"
+    directory.mkdir(parents=True)
+    full = directory / "claude_llm.jsonl"
+    full.touch()
+    assert cli.first_sample_files(args) == [full]
+    limited = directory / "checks" / "claude_llm_20.jsonl"
+    limited.parent.mkdir()
+    limited.touch()
+    assert cli.first_sample_files(args) == [limited]
+    assert cli.output_file(args) == directory / "checks" / "claude_conf_requery_20.jsonl"

@@ -52,7 +52,12 @@ def restrict_text(text: str, variant: str) -> str:
     if prefixes is None:
         return text
     lines = str(text).split("\n")
-    kept = [line for prefix in prefixes for line in lines if line.startswith(prefix)]
+    kept = []
+    for prefix in prefixes:
+        fields = [line for line in lines if line.startswith(prefix)]
+        if not fields:
+            raise ValueError(f"Input variant {variant!r} requires a {prefix!r} field")
+        kept.extend(fields)
     return "\n".join(kept)
 
 

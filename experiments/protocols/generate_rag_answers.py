@@ -17,13 +17,12 @@ import argparse
 import os
 from pathlib import Path
 
-from benerag.io import read_table, write_json
+from benerag.io import read_table
 from benerag.paths import protocol_inputs_path, protocol_parts_dir
 from benerag.protocols.generation import (
     build_prompt,
     decoding_kwargs,
     generate_protocol,
-    generation_settings,
     load_model,
     load_tokenizer,
 )
@@ -67,8 +66,6 @@ def main() -> None:
     batch_size = args.batch_size or protocol.reference_batch_size
     out_dir = Path(args.parts_dir) if args.parts_dir else protocol_parts_dir(protocol.name)
     model = load_model(args.device)
-    write_json(out_dir / f"generation_settings_{args.worker}.json",
-               generation_settings(tokenizer, batch_size, args.device))
     generate_protocol(inputs, out_dir, tokenizer, model, batch_size, args.worker,
                       chunk_range(args.chunks, n_chunks(len(inputs))))
 

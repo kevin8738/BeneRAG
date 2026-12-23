@@ -37,7 +37,14 @@ EVAL_COLUMNS = ["qid", "dataset", "split", "llm_f1", "rag_f1", "llm_em", "rag_em
 def read_split(path: str | Path) -> dict[str, str]:
     """qid -> split from a CSV with columns ``qid, split``."""
     table = pd.read_csv(path, dtype=str)
+    if not table["qid"].is_unique:
+        raise ValueError(f"{path}: duplicate qids in the split file")
     return dict(zip(table["qid"], table["split"], strict=True))
+
+
+def canonical_qids(split_path: str | Path, split: str = "test") -> list[str]:
+    """qids of one split in the order of the canonical split file."""
+    return [qid for qid, part in read_split(split_path).items() if part == split]
 
 
 def load_split(frame_path: str | Path, split: str, columns: Sequence[str] = EVAL_COLUMNS,

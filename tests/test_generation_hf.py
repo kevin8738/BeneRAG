@@ -1,10 +1,11 @@
 import json
 from argparse import Namespace
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 
-from benerag.generation.hf import Shard, drop_incomplete_units, merge_outputs, seeding_units
+from benerag.generation.hf import Shard, drop_incomplete_units, merge_outputs, run_job, seeding_units
 from benerag.generation.prompts import job_prompt
 from benerag.generation.records import conf_record, final_answer, job_records, split_samples
 from experiments.generation.generate_api_observations import output_file
@@ -21,7 +22,8 @@ def test_suite_confidence_uses_the_first_sample_from_its_own_dataset(tmp_path, m
     suite = tmp_path / "transfer" / "suite" / "nq"
     suite.mkdir(parents=True)
     (suite / "llm.jsonl").write_text('{"qid": "q0", "samples": ["suite"]}\n', encoding="utf-8")
-    args = Namespace(generator="qwen35_9b", inputs=suite / "inputs.parquet", out=suite / "conf.jsonl", first_samples=[])
+    args = Namespace(generator="qwen35_9b", inputs=suite / "inputs.parquet", out=suite / "conf.jsonl", first_samples=[],
+                     set=None, limit=None)
     assert EXTRA_SOURCES["conf"](ROWS.head(1), args) == {"q0": "suite"}
     args.inputs = args.out = None
     assert EXTRA_SOURCES["conf"](ROWS.head(1), args) == {"q0": "canonical"}
@@ -83,3 +85,102 @@ def test_records_and_merge(tmp_path):
     assert [r["qid"] for r in merge_outputs([a, b], ["q1", "q2"])] == ["q1", "q2"]
     with pytest.raises(ValueError):
         merge_outputs([a], ["q1", "q2"])
+
+
+@pytest.mark.parametrize("generator", ["qwen35_9b", "qwen25_7b", "phi"])
+@pytest.mark.parametrize("job", ["llm", "rag", "conf"])
+def test_partial_outputs_are_outside_the_original_shard_directory(tmp_path, monkeypatch, generator, job):
+    monkeypatch.setenv("BENERAG_DATA", str(tmp_path))
+    original = default_output(generator, job, 42, Shard())
+    assert default_output(generator, job, 42, Shard(), limit=2).parent == original.parent / "checks"
+    assert default_output(generator, job, 42, Shard(), subset="test").parent == original.parent / "checks"
+
+
+def test_appendix_paths_and_arbitrary_seeds(tmp_path, monkeypatch):
+    monkeypatch.setenv("BENERAG_DATA", str(tmp_path))
+    directory = tmp_path / "targets" / "observations"
+    assert default_output("qwen35_9b", "llm", 42, Shard()) == tmp_path / "branches/raw/llm_all.jsonl"
+    assert default_output("phi", "llm", 43, Shard(), subset="test") == directory / "phi_llm_extra.jsonl"
+    assert default_output("phi", "rag", 42, Shard(), limit=500, subset="test") == directory / "checks/phi_rag_500.jsonl"
+    assert default_output("phi", "llm", 44, Shard()) != directory / "phi_llm.jsonl"
+
+
+def test_foreign_qids_cannot_be_removed_by_partial_resume(tmp_path):
+    path = tmp_path / "answers.jsonl"
+    original = b'{"qid":"q0"}\n{"qid":"q1"}\n'
+    path.write_bytes(original)
+    with pytest.raises(ValueError, match="foreign"):
+        drop_incomplete_units(path, seeding_units(ROWS.head(1), "chunk", Shard()))
+    assert path.read_bytes() == original
+
+
+def test_resume_is_bound_to_inputs_settings_and_seed(tmp_path):
+    path = tmp_path / "answers.jsonl"
+    metadata = tmp_path / "generation_settings_answers.json"
+    runner = Mock(job="rag")
+    runner.settings.return_value = {"batch_size": 1, "job": "rag"}
+    rows = ROWS.head(2)
+    extra = {"q0": "first", "q1": "second"}
+
+    def generate(frame=rows, contexts=extra, seed=42):
+        run_job(runner, frame, contexts, path, "cpu", "process", Shard(), seed)
+
+    generate()
+    original = b'{"qid":"q0"}\n{"qid":"q1"}\n'
+    path.write_bytes(original)
+    initial_settings = metadata.read_bytes()
+    generate()
+    runner.run_unit.assert_called_once()
+    for options in ({"frame": rows.head(1)}, {"frame": rows.iloc[::-1]}, {"frame": rows.assign(question="changed")},
+                    {"contexts": dict(extra, q0="changed")}, {"seed": 44}):
+        with pytest.raises(ValueError, match="resume"):
+            generate(**options)
+    runner.settings.return_value["batch_size"] = 2
+    with pytest.raises(ValueError, match="resume"):
+        generate()
+    assert metadata.read_bytes() == initial_settings
+    metadata.unlink()
+    with pytest.raises(ValueError, match="resume"):
+        generate()
+    assert not metadata.exists()
+    assert path.read_bytes() == original
+    runner.run_unit.assert_called_once()
+
+
+def test_partial_confidence_resolves_matching_llm_outputs(tmp_path, monkeypatch):
+    monkeypatch.setenv("BENERAG_DATA", str(tmp_path))
+    args = Namespace(generator="qwen35_9b", inputs=None, out=None, first_samples=[], limit=1, set=None,
+                     seed=42, shard="0/1")
+    full = default_output(args.generator, "llm", 42, Shard())
+    full.parent.mkdir(parents=True)
+    full.write_text('{"qid":"q0","samples":["original"]}\n')
+    assert EXTRA_SOURCES["conf"](ROWS.head(1), args) == {"q0": "original"}
+    limited = default_output(args.generator, "llm", 42, Shard(), limit=1)
+    limited.parent.mkdir()
+    limited.write_text('{"qid":"q0","samples":["check"]}\n')
+    assert EXTRA_SOURCES["conf"](ROWS.head(1), args) == {"q0": "check"}
+
+
+def test_resume_refuses_duplicate_records(tmp_path):
+    path = tmp_path / "answers.jsonl"
+    original = b'{"qid":"q0"}\n' * 2
+    path.write_bytes(original)
+    with pytest.raises(ValueError, match="duplicate"):
+        drop_incomplete_units(path, seeding_units(ROWS, "chunk", Shard()))
+    assert path.read_bytes() == original
+
+
+def test_confidence_validates_entire_shard_before_starting(tmp_path):
+    path = tmp_path / "conf.jsonl"
+    runner = Mock(job="conf")
+    runner.settings.return_value = {"job": "conf", "batch_size": 1}
+    # Process shard 0/2 only requires q0 and q2. Empty replies are valid.
+    def generate(extra):
+        run_job(runner, ROWS.head(4), extra, path, "cpu", "process", Shard(0, 2))
+
+    with pytest.raises(ValueError, match="missing first sample"):
+        generate({"q0": ""})
+    assert not list(tmp_path.iterdir())
+    runner.run_unit.assert_not_called()
+    generate({"q0": "", "q2": "OK"})
+    runner.run_unit.assert_called_once()

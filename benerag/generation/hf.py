@@ -14,13 +14,14 @@ import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 
 from benerag.generation.prompts import PROMPT_TEMPLATES, job_prompt, render_chat_prompt
-from benerag.generation.records import job_records
+from benerag.generation.records import bind_generation, completed_qids, job_records, require_first_samples
 from benerag.generation.settings import CHUNK_ROWS, CUBLAS_WORKSPACE_CONFIG, SEED_BASE, TARGET_SEED, GeneratorSpec
-from benerag.io import iter_jsonl, write_json
+from benerag.io import iter_jsonl, write_jsonl
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,8 @@ def load_tokenizer(spec: GeneratorSpec, model_path: str | None = None, local_fil
     tokenizer = AutoTokenizer.from_pretrained(model_path or spec.model, revision=None if model_path else spec.revision,
                                               use_fast=True, trust_remote_code=spec.trust_remote_code,
                                               local_files_only=local_files_only)
+    if tokenizer is None:
+        raise ValueError(f"Cannot load tokenizer for {spec.model}")
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "left"
@@ -138,6 +141,7 @@ class JobRunner:
     batch_size: int
     k: int
     parse: Callable[[object], float] | None = None
+    model_path: str | None = None
 
     def __post_init__(self) -> None:
         self.eos_ids = end_of_turn_ids(self.spec, self.tokenizer, self.model)
@@ -173,6 +177,7 @@ class JobRunner:
         import transformers
 
         return {"model": self.spec.model, "revision": self.spec.revision, "dtype": "float16", "device": device,
+                "model_path": str(Path(self.model_path).resolve()) if self.model_path else None,
                 "batch_size": self.batch_size, "job": self.job, "generate_kwargs": self.kwargs,
                 "eos_tokens": self.tokenizer.convert_ids_to_tokens(self.eos_ids),
                 "pad_token": self.tokenizer.pad_token, "chat_template_kwargs": self.spec.chat_template_kwargs,
@@ -195,29 +200,32 @@ def first_samples(paths: Sequence[Path]) -> dict[str, str]:
     return {str(r["qid"]): r["samples"][0] for path in paths for r in iter_jsonl(path)}
 
 
-def completed_qids(path: Path) -> set[str]:
-    """qids already written to an output file."""
-    return {str(r["qid"]) for r in iter_jsonl(path)} if path.exists() else set()
-
-
 def drop_incomplete_units(path: Path, units: Sequence[Unit]) -> list[Unit]:
     """Units still to generate; rows of partially written units are removed from the output file."""
-    done = completed_qids(path)
-    complete = [u for u in units if set(u.rows["qid"]) <= done]
-    keep = {q for u in complete for q in u.rows["qid"]}
-    if done - keep and path.exists():
-        rows = [r for r in iter_jsonl(path) if str(r["qid"]) in keep]
-        path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    return [u for u in units if not set(u.rows["qid"]) <= done]
+    done = completed_qids(path, {q for unit in units for q in unit.rows["qid"]})
+    todo = [u for u in units if not set(u.rows["qid"]) <= done]
+    retry = {q for u in todo for q in u.rows["qid"]}
+    if done & retry:
+        # Preserve complete units even if rewriting an interrupted file fails.
+        with TemporaryDirectory(dir=path.parent) as tmp:
+            keep = (r for r in iter_jsonl(path) if str(r["qid"]) not in retry)
+            write_jsonl(Path(tmp) / path.name, keep).replace(path)
+    return todo
 
 
 def run_job(runner: JobRunner, rows: pd.DataFrame, extra: Mapping[str, object], out_path: Path, device: str,
             seeding: str, shard: Shard, seed: int = TARGET_SEED) -> None:
     """Generate every unit of the shard that is not complete in ``out_path``; write the settings JSON."""
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(out_path.with_name(f"generation_settings_{out_path.stem}.json"),
-               runner.settings(device, seeding, shard))
-    for unit in drop_incomplete_units(out_path, seeding_units(rows, seeding, shard, seed)):
+    units = seeding_units(rows, seeding, shard, seed)
+    if runner.job == "conf":
+        require_first_samples((q for u in units for q in u.rows["qid"]), extra)
+    inputs = (
+        (qid, question, extra.get(qid), unit.seed)
+        for unit in units
+        for qid, question in zip(unit.rows["qid"], unit.rows["question"], strict=True)
+    )
+    bind_generation(out_path, runner.settings(device, seeding, shard), inputs)
+    for unit in drop_incomplete_units(out_path, units):
         runner.run_unit(unit, extra, out_path)
 
 

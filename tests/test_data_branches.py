@@ -53,3 +53,20 @@ def test_load_job_rejects_missing_and_malformed_rows(tmp_path):
     path.write_text(json.dumps({"qid": "q1", "samples": ["a"] * 3}) + "\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load_job([path], "llm", {"q1"})
+
+
+def test_every_raw_shard_requires_its_own_settings(tmp_path):
+    from benerag.data.branches import check_generation_settings
+
+    check = {"llm": {"num_return_sequences": 5}}
+    for tag in ("s0of2", "s1of2"):
+        (tmp_path / f"llm_{tag}.jsonl").touch()
+    args = (tmp_path, check, ["eos"], "model", "revision")
+    assert len(check_generation_settings(*args)) == 2
+    settings = {"job": "llm", "generate_kwargs": check["llm"], "model": "model", "revision": "revision",
+                "eos_tokens": ["eos"]}
+    (tmp_path / "generation_settings_llm_s0of2.json").write_text(json.dumps(settings))
+    problems = check_generation_settings(*args)
+    assert len(problems) == 1 and "llm_s1of2" in problems[0]
+    (tmp_path / "generation_settings_llm_s1of2.json").write_text(json.dumps(settings))
+    assert check_generation_settings(*args) == []

@@ -123,7 +123,10 @@ gh release download checkpoints -R kevin8738/BeneRAG --dir outputs/released/chec
 ```
 
 To score the canonical test set, first build its router frame in steps 1–3 of the [quickstart](#quickstart).
-You can skip training when using a released checkpoint. For Q-B and Q-C, add `--text-variant question`.
+You can skip training when using a released checkpoint. Scoring and prediction use the input fields recorded
+during training. The released Q-B and Q-C files lack this metadata and are recognized by their original
+names (`qb_s42.pt` and `qc_s42.pt`). If you rename them, pass `--text-variant question`. For older custom
+ablations, specify the input variant used for training.
 
 ```bash
 python experiments/router/score_router.py --ckpt outputs/released/checkpoints/benerag_s42.pt \
@@ -217,7 +220,8 @@ See the [reproduction guide](docs/reproduction.md) for commands in dependency or
 ## Reproducibility notes
 
 - Bootstraps use B = 10,000 replicates from `numpy.random.default_rng(42)`; exact budgets break score ties with a
-  seed-42 draw. These are deterministic on any machine.
+  seed-42 draw. The [reproduction guide](docs/reproduction.md#exact-budgets-and-ties) gives the draw order
+  used by each comparison.
 - Router training is deterministic (fixed seeds, deterministic kernels, fp32, TF32 off); bit-identical retraining
   needs the same device, torch build and CPU thread count. Re-scoring a released checkpoint on another device
   changes scores by about 1e-6.

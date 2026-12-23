@@ -7,9 +7,12 @@ reply (``raw``) and, for the branch generators, its first-token value; ``rag`` r
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import hashlib
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from pathlib import Path
 
 from benerag.generation.confidence import parse_first_token
+from benerag.io import dumps_json, iter_jsonl, read_json, write_json
 from benerag.router.frame import K_SAMPLES
 from benerag.text import majority_answer
 
@@ -50,3 +53,47 @@ def job_records(job: str, qids: Sequence[str], texts: Sequence[str], k: int,
     if job == "conf":
         return [conf_record(q, t, parse) for q, t in zip(qids, texts, strict=True)]
     return [rag_record(q, t) for q, t in zip(qids, texts, strict=True)]
+
+
+def require_first_samples(qids: Iterable[str], samples: Mapping[str, object]) -> None:
+    """Check the whole job before saving settings or sending a confidence request."""
+    for qid in qids:
+        if samples.get(qid) is None:
+            raise ValueError(f"missing first sample for {qid}. Finish the llm job first.")
+
+
+def settings_path(output: Path) -> Path:
+    """Settings file paired with one generator output."""
+    return output.with_name(f"generation_settings_{output.stem}.json")
+
+
+def bind_generation(output: Path, settings: dict, inputs: Iterable[tuple]) -> None:
+    """Bind the output to the ordered questions and context/first sample, before any resume or request."""
+    digest = hashlib.sha256()
+    seen = set()
+    for row in inputs:
+        if row[0] in seen:
+            raise ValueError(f"duplicate input qid {row[0]}")
+        seen.add(row[0])
+        digest.update((dumps_json(row, indent=None) + "\n").encode())
+    run = {**settings, "inputs_sha256": digest.hexdigest()}
+    path = settings_path(output)
+    if output.exists():
+        if not path.exists() or read_json(path) != run:
+            raise ValueError(f"Cannot resume {output}: missing or different generation settings or inputs. Use a new --out.")
+    else:
+        write_json(path, run)
+
+
+def completed_qids(path: Path, expected: set[str]) -> set[str]:
+    """Only reuse unambiguous records that belong to the requested inputs."""
+    done = set()
+    if path.exists():
+        for record in iter_jsonl(path):
+            qid = str(record["qid"])
+            if qid not in expected:
+                raise ValueError(f"Cannot resume {path}: foreign qid {qid}. Use a new --out.")
+            if qid in done:
+                raise ValueError(f"Cannot resume {path}: duplicate qid {qid}")
+            done.add(qid)
+    return done
