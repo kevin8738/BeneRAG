@@ -36,7 +36,9 @@ def score_texts(
     return score_checkpoint(checkpoint, list(texts), device=device, batch_size=batch_size).astype(np.float64)
 
 
-def write_score_file(path: str | Path, qids: Sequence[str], columns: Mapping[str, np.ndarray]) -> Path:
+def write_score_file(
+    path: str | Path, qids: Sequence[str], columns: Mapping[str, Sequence[float] | np.ndarray]
+) -> Path:
     """Write ``qid`` and one float64 column per router, merging into an existing file with the same qids."""
     path = Path(path)
     table = pd.DataFrame({"qid": [str(q) for q in qids]})
@@ -46,7 +48,10 @@ def write_score_file(path: str | Path, qids: Sequence[str], columns: Mapping[str
             raise ValueError(f"{path} exists with a different qid order")
         table = current
     for name, values in columns.items():
-        table[name] = np.asarray(values, dtype=np.float64)
+        scores = np.asarray(values, dtype=np.float64)
+        if scores.shape != (len(table),):
+            raise ValueError(f"{name}: expected one score per question ({len(table)},), got {scores.shape}")
+        table[name] = scores
     return write_table(path, table)
 
 

@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -91,6 +92,16 @@ def test_score_files_round_trip(tmp_path):
     assert read_score_column(path, "fc", ["b", "a"]).tolist() == [0.125, 0.5]
     with pytest.raises(ValueError):
         write_score_file(path, ["b", "a"], {"fb": [0.0, 0.0]})
+
+
+@pytest.mark.parametrize("invalid", [np.array(0.5), np.array([0.5]), np.array([[0.5], [0.25]])])
+def test_score_file_requires_one_score_per_question(tmp_path, invalid):
+    path = tmp_path / "scores.csv"
+    write_score_file(path, ["a", "b"], {"benerag": [0.25, 0.75]})
+    original = path.read_bytes()
+    with pytest.raises(ValueError, match="one score per question"):
+        write_score_file(path, ["a", "b"], {"fc": invalid})
+    assert path.read_bytes() == original
 
 
 def test_api_prompts_and_records():
