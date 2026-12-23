@@ -21,8 +21,21 @@ def test_check_entire_batch_before_requesting_confidence(tmp_path, job):
 
 @pytest.mark.parametrize(("options", "reason"), [([], "Failed rows: 1"), (["--limit", "0"], "2")])
 def test_failed_or_invalid_batch_never_reports_success(tmp_path, monkeypatch, options, reason):
-    monkeypatch.setattr(sys, "argv", ["generate", "--generator", "gpt41", "--job", "llm",
-                                      "--out", str(tmp_path / "llm.jsonl"), "--confirm-api", *options])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "generate",
+            "--generator",
+            "gpt41",
+            "--job",
+            "llm",
+            "--out",
+            str(tmp_path / "llm.jsonl"),
+            "--confirm-api",
+            *options,
+        ],
+    )
     generator = Mock(requests={"llm": object()})
     monkeypatch.setattr(cli, "BACKENDS", {"openai": generator})
     monkeypatch.setattr(cli, "read_inputs", lambda _: pd.DataFrame({"set": ["test"], "qid": ["a"]}))

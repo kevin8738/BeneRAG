@@ -34,8 +34,16 @@ SHARDS = {
 MAX_ANSWER_TOKENS = 5
 BLOCK_TAGS = frozenset({"p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl"})
 _TAG = re.compile(r"</?\s*([A-Za-z0-9]+)")
-_PAGE_COLUMNS = ["id", "question.text", "document.title", "document.tokens.token", "document.tokens.is_html",
-                 "document.tokens.start_byte", "document.tokens.end_byte", "annotations.short_answers"]
+_PAGE_COLUMNS = [
+    "id",
+    "question.text",
+    "document.title",
+    "document.tokens.token",
+    "document.tokens.is_html",
+    "document.tokens.start_byte",
+    "document.tokens.end_byte",
+    "annotations.short_answers",
+]
 
 
 def shard_paths(snapshot_dir: str | Path) -> list[Path]:
@@ -56,9 +64,15 @@ def _is_block_boundary(token: str, blocks: frozenset | None) -> bool:
     return blocks is not None and match is not None and match.group(1).lower() in blocks
 
 
-def plain_text(tokens: Sequence[str], is_html: Sequence[bool], starts: Sequence[int] | None = None,
-               ends: Sequence[int] | None = None, blocks: frozenset | None = None, lo: int = 0,
-               hi: int | None = None) -> str:
+def plain_text(
+    tokens: Sequence[str],
+    is_html: Sequence[bool],
+    starts: Sequence[int] | None = None,
+    ends: Sequence[int] | None = None,
+    blocks: frozenset | None = None,
+    lo: int = 0,
+    hi: int | None = None,
+) -> str:
     """Non-HTML tokens of ``tokens[lo:hi]`` as text.
 
     With byte offsets a token is glued to the previous text token when every token in between is byte-adjacent; with
@@ -92,8 +106,11 @@ def plain_text(tokens: Sequence[str], is_html: Sequence[bool], starts: Sequence[
 
 def answer_spans(short_answers: Sequence[dict] | None, is_html: np.ndarray) -> list[tuple[int, int, int]]:
     """(start, end, non-HTML token count) of every annotator short-answer span."""
-    return [(int(s), int(e), int(e - s - int(is_html[s:e].sum())))
-            for ann in short_answers or [] for s, e in zip(ann["start_token"], ann["end_token"], strict=True)]
+    return [
+        (int(s), int(e), int(e - s - int(is_html[s:e].sum())))
+        for ann in short_answers or []
+        for s, e in zip(ann["start_token"], ann["end_token"], strict=True)
+    ]
 
 
 def is_eligible(short_answers: Sequence[dict] | None, is_html: np.ndarray) -> bool:
@@ -109,8 +126,7 @@ def population(paths: Sequence[Path]) -> tuple[list[int], dict[str, int]]:
     eligible: list[int] = []
     total = 0
     for path in paths:
-        table = pq.read_table(path, columns=["annotations.short_answers", "document.tokens.is_html"],
-                              use_threads=False)
+        table = pq.read_table(path, columns=["annotations.short_answers", "document.tokens.is_html"], use_threads=False)
         short, html = table.column("short_answers"), table.column("is_html")
         for r in range(table.num_rows):
             if is_eligible(short[r].as_py(), html[r].values.to_numpy(zero_copy_only=False)):
@@ -128,11 +144,19 @@ def page_record(page: dict, index: int) -> dict:
             if 1 <= sum(1 for i in range(s, e) if not html[i]) <= MAX_ANSWER_TOKENS:
                 answers.append(plain_text(tokens, html, starts, ends, lo=s, hi=e))
     document = plain_text(tokens, html, starts, ends, BLOCK_TAGS)
-    return {"qid": "nq_" + str(page["id"]), "dataset": "natural_questions", "question": page["text"],
-            "gold_answers": json.dumps(unique_answers(answers)), "source_document": document,
-            "document_sha256": document_sha256(document), "evidence_field": "document",
-            "evidence_title": page["title"], "evidence_pages": 1, "source_index": int(index),
-            "source_split": "validation"}
+    return {
+        "qid": "nq_" + str(page["id"]),
+        "dataset": "natural_questions",
+        "question": page["text"],
+        "gold_answers": json.dumps(unique_answers(answers)),
+        "source_document": document,
+        "document_sha256": document_sha256(document),
+        "evidence_field": "document",
+        "evidence_title": page["title"],
+        "evidence_pages": 1,
+        "source_index": int(index),
+        "source_split": "validation",
+    }
 
 
 def page_records(paths: Sequence[Path], order: Sequence[int]) -> list[dict]:

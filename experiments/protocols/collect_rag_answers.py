@@ -51,10 +51,16 @@ def main() -> None:
         return
     frame = protocol_frame(read_table(args.canonical_frame), answers, read_gold(args.corpus))
     out = write_table(args.frame_out or protocol_frame_path(protocol.name), frame)
-    write_json(Path(out).with_name("frame_manifest.json"), {
-        "protocol": protocol.name, "rows": len(frame), "replaced": ["rag_f1", "rag_em", "y_benefit"],
-        "n_by_split": frame["split"].value_counts().to_dict(),
-        "benefit_rate": frame.groupby("split")["y_benefit"].mean().to_dict()})
+    write_json(
+        Path(out).with_name("frame_manifest.json"),
+        {
+            "protocol": protocol.name,
+            "rows": len(frame),
+            "replaced": ["rag_f1", "rag_em", "y_benefit"],
+            "n_by_split": frame["split"].value_counts().to_dict(),
+            "benefit_rate": frame.groupby("split")["y_benefit"].mean().to_dict(),
+        },
+    )
     print(f"{protocol.name}: frame with {len(frame)} rows -> {out}")
 
 

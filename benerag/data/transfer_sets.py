@@ -22,18 +22,32 @@ import pandas as pd
 from benerag.data.distractors import dataset_contexts
 
 SAMPLE_SEED = 42
-QUESTION_COLUMNS = ["qid", "dataset", "question", "gold_answers", "source_document", "document_sha256",
-                    "evidence_field", "evidence_title", "evidence_pages", "source_index", "source_split"]
+QUESTION_COLUMNS = [
+    "qid",
+    "dataset",
+    "question",
+    "gold_answers",
+    "source_document",
+    "document_sha256",
+    "evidence_field",
+    "evidence_title",
+    "evidence_pages",
+    "source_index",
+    "source_split",
+]
 TRIVIAQA_CONFIG = ("trivia_qa", "rc.wikipedia")
 TRIVIAQA_REVISION = "0f7faf33a3908546c6fd5b73a660e0f8ff173c2f"
 TRIVIAQA_SPLIT = "validation"
 TRIVIAQA_FIELDS = ("entity_pages", "search_results")
-MUSIQUE = {"source": "official MuSiQue v1.0 data archive (github.com/StonyBrookNLP/musique, download_data.sh)",
-           "url": "https://drive.usercontent.google.com/download?id=1tGdADlNjWFaHLeZZGShh2IRcpO6Lv24h"
-                  "&export=download&confirm=t",
-           "archive": "musique_v1.0.zip", "member": "data/musique_ans_v1.0_dev.jsonl",
-           "file": "musique_ans_v1.0_dev.jsonl",
-           "sha256": "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b"}
+MUSIQUE = {
+    "source": "official MuSiQue v1.0 data archive (github.com/StonyBrookNLP/musique, download_data.sh)",
+    "url": "https://drive.usercontent.google.com/download?id=1tGdADlNjWFaHLeZZGShh2IRcpO6Lv24h"
+    "&export=download&confirm=t",
+    "archive": "musique_v1.0.zip",
+    "member": "data/musique_ans_v1.0_dev.jsonl",
+    "file": "musique_ans_v1.0_dev.jsonl",
+    "sha256": "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b",
+}
 
 
 def sample_order(population: int, n: int | None = None, seed: int = SAMPLE_SEED) -> np.ndarray:
@@ -69,8 +83,9 @@ def load_triviaqa(cache_dir: str | Path | None = None):
     """The TriviaQA rc.wikipedia validation split at the pinned Hub commit (Hugging Face ``datasets``)."""
     from datasets import load_dataset
 
-    data = load_dataset(*TRIVIAQA_CONFIG, revision=TRIVIAQA_REVISION,
-                        cache_dir=None if cache_dir is None else str(cache_dir))
+    data = load_dataset(
+        *TRIVIAQA_CONFIG, revision=TRIVIAQA_REVISION, cache_dir=None if cache_dir is None else str(cache_dir)
+    )
     return data[TRIVIAQA_SPLIT]
 
 
@@ -93,10 +108,19 @@ def triviaqa_record(row: Mapping, index: int, split: str = TRIVIAQA_SPLIT) -> di
         raise ValueError(f"no Wikipedia evidence for {row['question_id']}")
     field, title, document = evidence[0]
     answers = unique_answers([row["answer"]["value"]] + list(row["answer"].get("aliases", [])))
-    return {"qid": "triviaqa_" + row["question_id"], "dataset": "trivia_qa", "question": row["question"],
-            "gold_answers": json.dumps(answers), "source_document": document,
-            "document_sha256": document_sha256(document), "evidence_field": field, "evidence_title": title,
-            "evidence_pages": len(evidence), "source_index": int(index), "source_split": split}
+    return {
+        "qid": "triviaqa_" + row["question_id"],
+        "dataset": "trivia_qa",
+        "question": row["question"],
+        "gold_answers": json.dumps(answers),
+        "source_document": document,
+        "document_sha256": document_sha256(document),
+        "evidence_field": field,
+        "evidence_title": title,
+        "evidence_pages": len(evidence),
+        "source_index": int(index),
+        "source_split": split,
+    }
 
 
 def triviaqa_questions(data, n: int | None = None) -> pd.DataFrame:
@@ -109,10 +133,16 @@ def triviaqa_questions(data, n: int | None = None) -> pd.DataFrame:
 def musique_examples(path: str | Path) -> list[dict]:
     """MuSiQue-Ans dev examples in file order with their paragraphs sorted by ``idx``."""
     rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [{"id": r["id"], "question": r["question"], "index": i,
-             "answers": unique_answers([r["answer"]] + list(r.get("answer_aliases") or [])),
-             "paragraphs": [(p["title"], p["paragraph_text"]) for p in sorted(r["paragraphs"], key=lambda p: p["idx"])]}
-            for i, r in enumerate(rows)]
+    return [
+        {
+            "id": r["id"],
+            "question": r["question"],
+            "index": i,
+            "answers": unique_answers([r["answer"]] + list(r.get("answer_aliases") or [])),
+            "paragraphs": [(p["title"], p["paragraph_text"]) for p in sorted(r["paragraphs"], key=lambda p: p["idx"])],
+        }
+        for i, r in enumerate(rows)
+    ]
 
 
 def render_paragraphs(paragraphs: Sequence[tuple[str, str]]) -> str:
@@ -123,12 +153,19 @@ def render_paragraphs(paragraphs: Sequence[tuple[str, str]]) -> str:
 def musique_record(example: Mapping) -> dict:
     """Question record of one MuSiQue-Ans example."""
     document = render_paragraphs(example["paragraphs"])
-    return {"qid": f"musique_{example['id']}", "dataset": "musique", "question": example["question"],
-            "gold_answers": json.dumps(example["answers"], ensure_ascii=False), "source_document": document,
-            "document_sha256": document_sha256(document), "evidence_field": "paragraphs",
-            "evidence_title": " | ".join(t for t, _ in example["paragraphs"]),
-            "evidence_pages": len(example["paragraphs"]), "source_index": example["index"],
-            "source_split": "validation"}
+    return {
+        "qid": f"musique_{example['id']}",
+        "dataset": "musique",
+        "question": example["question"],
+        "gold_answers": json.dumps(example["answers"], ensure_ascii=False),
+        "source_document": document,
+        "document_sha256": document_sha256(document),
+        "evidence_field": "paragraphs",
+        "evidence_title": " | ".join(t for t, _ in example["paragraphs"]),
+        "evidence_pages": len(example["paragraphs"]),
+        "source_index": example["index"],
+        "source_split": "validation",
+    }
 
 
 def musique_questions(path: str | Path) -> pd.DataFrame:

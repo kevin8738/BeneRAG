@@ -98,8 +98,10 @@ def _optimizer(model: Any, config: TrainConfig) -> Any:
     import torch
 
     named = list(model.named_parameters())
-    groups = [{"params": [p for n, p in named if not any(nd in n for nd in NO_DECAY)], "weight_decay": config.weight_decay},
-              {"params": [p for n, p in named if any(nd in n for nd in NO_DECAY)], "weight_decay": config.weight_decay}]
+    groups = [
+        {"params": [p for n, p in named if not any(nd in n for nd in NO_DECAY)], "weight_decay": config.weight_decay},
+        {"params": [p for n, p in named if any(nd in n for nd in NO_DECAY)], "weight_decay": config.weight_decay},
+    ]
     return torch.optim.AdamW(groups, lr=config.lr)
 
 
@@ -122,8 +124,9 @@ class AdaptiveRAGClassifier:
         self.label_ids = label_token_ids(self.tokenizer)
 
     def _encode(self, questions: Sequence[str]) -> Any:
-        return self.tokenizer(list(questions), truncation=True, max_length=self.config.max_len, padding=True,
-                              return_tensors="pt").to(self.device)
+        return self.tokenizer(
+            list(questions), truncation=True, max_length=self.config.max_len, padding=True, return_tensors="pt"
+        ).to(self.device)
 
     def _targets(self, labels: Sequence[int]) -> Any:
         words = [LABEL_TOKENS["retrieve"] if y else LABEL_TOKENS["skip"] for y in labels]
@@ -138,8 +141,9 @@ class AdaptiveRAGClassifier:
         cfg = self.config
         optimizer = _optimizer(self.model, cfg)
         steps_per_epoch = math.ceil(len(questions) / cfg.batch_size)
-        scheduler = get_scheduler("linear", optimizer=optimizer, num_warmup_steps=0,
-                                  num_training_steps=cfg.epochs * steps_per_epoch)
+        scheduler = get_scheduler(
+            "linear", optimizer=optimizer, num_warmup_steps=0, num_training_steps=cfg.epochs * steps_per_epoch
+        )
         texts = [str(q).strip() for q in questions]
         targets = np.asarray(labels)
         start, step = time.time(), 0
@@ -147,15 +151,17 @@ class AdaptiveRAGClassifier:
             self.model.train()
             order = np.random.default_rng(cfg.seed + epoch).permutation(len(texts))
             for i in range(0, len(order), cfg.batch_size):
-                rows = order[i:i + cfg.batch_size]
+                rows = order[i : i + cfg.batch_size]
                 loss = self.model(**self._encode([texts[j] for j in rows]), labels=self._targets(targets[rows])).loss
                 loss.backward()
                 optimizer.step()
                 scheduler.step()
                 optimizer.zero_grad()
                 step += 1
-            log(f"[adaptive_rag e{cfg.epochs}] epoch {epoch + 1}/{cfg.epochs} loss {loss.item():.4f} "
-                f"({time.time() - start:.0f}s)")
+            log(
+                f"[adaptive_rag e{cfg.epochs}] epoch {epoch + 1}/{cfg.epochs} loss {loss.item():.4f} "
+                f"({time.time() - start:.0f}s)"
+            )
         return step
 
     def predict(self, questions: Sequence[str], batch_size: int = PREDICT_BATCH) -> np.ndarray:
@@ -168,9 +174,10 @@ class AdaptiveRAGClassifier:
         out = []
         with torch.no_grad():
             for i in range(0, len(texts), batch_size):
-                encoded = self._encode(texts[i:i + batch_size])
-                decoder = torch.full((encoded["input_ids"].shape[0], 1), start_token, dtype=torch.long,
-                                     device=self.device)
+                encoded = self._encode(texts[i : i + batch_size])
+                decoder = torch.full(
+                    (encoded["input_ids"].shape[0], 1), start_token, dtype=torch.long, device=self.device
+                )
                 logits = self.model(**encoded, decoder_input_ids=decoder).logits[:, 0, :]
                 out.append(torch.softmax(logits[:, list(self.label_ids)], dim=-1)[:, 1].float().cpu().numpy())
         return np.concatenate(out)
@@ -181,8 +188,15 @@ class AdaptiveRAGClassifier:
         self.tokenizer.save_pretrained(directory)
 
 
-def run_epoch_setting(epochs: int, train: pd.DataFrame, val: pd.DataFrame, test: pd.DataFrame, device: str,
-                      log: Callable[[str], None] = print, checkpoint_dir: str | None = None) -> dict[str, Any]:
+def run_epoch_setting(
+    epochs: int,
+    train: pd.DataFrame,
+    val: pd.DataFrame,
+    test: pd.DataFrame,
+    device: str,
+    log: Callable[[str], None] = print,
+    checkpoint_dir: str | None = None,
+) -> dict[str, Any]:
     """Train one fresh classifier and predict validation and test probabilities."""
     start = time.time()
     classifier = AdaptiveRAGClassifier(TrainConfig(epochs=epochs), device)

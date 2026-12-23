@@ -35,8 +35,12 @@ def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--merged", type=Path, default=merged_branch_outputs_path())
     ap.add_argument("--split-file", type=Path, default=canonical_split_path())
-    ap.add_argument("--contexts", type=Path, default=distractor_contexts_path(),
-                    help="JSONL with qid and the joined retrieval context of each question")
+    ap.add_argument(
+        "--contexts",
+        type=Path,
+        default=distractor_contexts_path(),
+        help="JSONL with qid and the joined retrieval context of each question",
+    )
     ap.add_argument("--out-dir", type=Path, default=baselines_dir("selfrag"))
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--num-shards", type=int, default=1)
@@ -47,12 +51,14 @@ def parse_args() -> argparse.Namespace:
 
 def load_contexts(path: Path, qids: set[str]) -> dict[str, list[str]]:
     """Context chunks of the wanted questions."""
-    return {str(r["qid"]): selfrag.split_context(r["context"]) for r in iter_complete_records(path) if str(r["qid"]) in qids}
+    return {
+        str(r["qid"]): selfrag.split_context(r["context"]) for r in iter_complete_records(path) if str(r["qid"]) in qids
+    }
 
 
 def main() -> None:
     args = parse_args()
-    rows = split_questions(args.merged, args.split_file, "test").iloc[args.shard::args.num_shards]
+    rows = split_questions(args.merged, args.split_file, "test").iloc[args.shard :: args.num_shards]
     rows = rows.head(args.limit) if args.limit else rows
     out_path = args.out_dir / f"selfrag_shard{args.shard}.jsonl"
     done = set(read_records([out_path])) if out_path.exists() else set()

@@ -51,8 +51,11 @@ class TargetSpec:
 
 def _observation_files(spec: TargetSpec, directory: Path) -> OutputFiles:
     conf = spec.confidence_file or f"{spec.name}_conf.jsonl"
-    return {"llm": [directory / f"{spec.name}_llm.jsonl"], "conf": [directory / conf],
-            "rag": [directory / f"{spec.name}_rag.jsonl"]}
+    return {
+        "llm": [directory / f"{spec.name}_llm.jsonl"],
+        "conf": [directory / conf],
+        "rag": [directory / f"{spec.name}_rag.jsonl"],
+    }
 
 
 def _branch_files(_: TargetSpec, directory: Path) -> OutputFiles:
@@ -88,11 +91,14 @@ class SourceQuestions:
     @classmethod
     def from_branch_outputs(cls, path: str | Path) -> SourceQuestions:
         """Read them from the merged branch-output CSV of the source generator."""
-        table = pd.read_csv(path, keep_default_na=False, dtype={"qid": str},
-                            usecols=["qid", "dataset", "question", "gold_answers"]).drop_duplicates("qid")
-        return cls(dict(zip(table["qid"], table["question"], strict=True)),
-                   dict(zip(table["qid"], table["gold_answers"], strict=True)),
-                   dict(zip(table["qid"], table["dataset"], strict=True)))
+        table = pd.read_csv(
+            path, keep_default_na=False, dtype={"qid": str}, usecols=["qid", "dataset", "question", "gold_answers"]
+        ).drop_duplicates("qid")
+        return cls(
+            dict(zip(table["qid"], table["question"], strict=True)),
+            dict(zip(table["qid"], table["gold_answers"], strict=True)),
+            dict(zip(table["qid"], table["dataset"], strict=True)),
+        )
 
 
 def read_records(paths: Sequence[str | Path]) -> dict[str, dict]:
@@ -105,13 +111,18 @@ def observation_row(qid: str, questions: SourceQuestions, llm: Mapping, conf: Ma
     F1 of both branches."""
     samples = list(llm["samples"])[:K_SAMPLES]
     gold = parse_gold_answers(questions.gold[qid])
-    return {"qid": qid, "dataset": questions.dataset[qid],
-            "text": serialize_observation(questions.question[qid], samples, parse_unified(conf["raw"]).value),
-            "llm_f1": float(token_f1(majority_answer(samples), gold)), "rag_f1": float(token_f1(rag["answer"], gold))}
+    return {
+        "qid": qid,
+        "dataset": questions.dataset[qid],
+        "text": serialize_observation(questions.question[qid], samples, parse_unified(conf["raw"]).value),
+        "llm_f1": float(token_f1(majority_answer(samples), gold)),
+        "rag_f1": float(token_f1(rag["answer"], gold)),
+    }
 
 
-def observation_frame(qids: Sequence[str], questions: SourceQuestions,
-                      files: Mapping[str, Sequence[str | Path]]) -> pd.DataFrame:
+def observation_frame(
+    qids: Sequence[str], questions: SourceQuestions, files: Mapping[str, Sequence[str | Path]]
+) -> pd.DataFrame:
     """Target frame over ``qids`` from the llm / conf / rag output files (every qid must have all three outputs)."""
     records = {job: read_records(paths) for job, paths in files.items()}
     missing = {job: sum(q not in recs for q in qids) for job, recs in records.items()}
@@ -130,7 +141,8 @@ def source_frame(frame_path: str | Path, qids: Sequence[str], split: str = "test
     return frame[TARGET_FRAME_COLUMNS]
 
 
-def build_target_frame(spec: TargetSpec, qids: Sequence[str], questions: SourceQuestions,
-                       directories: Mapping[str, str | Path]) -> pd.DataFrame:
+def build_target_frame(
+    spec: TargetSpec, qids: Sequence[str], questions: SourceQuestions, directories: Mapping[str, str | Path]
+) -> pd.DataFrame:
     """Target frame of a registered target; ``directories`` maps each output layout to the directory that holds it."""
     return observation_frame(qids, questions, spec.output_files(directories[spec.layout]))

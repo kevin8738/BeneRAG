@@ -78,18 +78,28 @@ class Estimator:
     description: str
 
 
-ESTIMATORS: dict[str, Estimator] = {e.name: e for e in (
-    Estimator("benerag", "benefit", "full", True, "BeneRAG: magnitude-weighted BCE on z_ben, full observation"),
-    Estimator("fb", "benefit", "full", False, "F-B: unweighted BCE on z_ben, full observation"),
-    Estimator("fc", "correctness", "full", False, "F-C: BCE on z_cor = 1[y0 < 0.5], full observation"),
-    Estimator("qb", "benefit", "question", False, "Q-B: unweighted BCE on z_ben, question only"),
-    Estimator("qc", "correctness", "question", False, "Q-C: BCE on z_cor, question only"),
-    Estimator("qb_weighted", "benefit", "question", True, "weighted Q-B: magnitude-weighted BCE on z_ben, question only"),
-)}
+ESTIMATORS: dict[str, Estimator] = {
+    e.name: e
+    for e in (
+        Estimator("benerag", "benefit", "full", True, "BeneRAG: magnitude-weighted BCE on z_ben, full observation"),
+        Estimator("fb", "benefit", "full", False, "F-B: unweighted BCE on z_ben, full observation"),
+        Estimator("fc", "correctness", "full", False, "F-C: BCE on z_cor = 1[y0 < 0.5], full observation"),
+        Estimator("qb", "benefit", "question", False, "Q-B: unweighted BCE on z_ben, question only"),
+        Estimator("qc", "correctness", "question", False, "Q-C: BCE on z_cor, question only"),
+        Estimator(
+            "qb_weighted", "benefit", "question", True, "weighted Q-B: magnitude-weighted BCE on z_ben, question only"
+        ),
+    )
+}
 
 
-def prepare_inputs(frame: pd.DataFrame, estimator: Estimator, eps: float = BENEFIT_EPS,
-                   text_variant: str | None = None, weight_floor: float = WEIGHT_FLOOR) -> pd.DataFrame:
+def prepare_inputs(
+    frame: pd.DataFrame,
+    estimator: Estimator,
+    eps: float = BENEFIT_EPS,
+    text_variant: str | None = None,
+    weight_floor: float = WEIGHT_FLOOR,
+) -> pd.DataFrame:
     """Copy of the frame with the training ``label``, the input ``text`` of the variant and, for weighted
     estimators, the magnitude ``weight`` of Section 3.2.
 
@@ -103,8 +113,9 @@ def prepare_inputs(frame: pd.DataFrame, estimator: Estimator, eps: float = BENEF
     data["text"] = restrict_texts(data["text"], variant)
     if estimator.weighted:
         train_mask = (data["split"] == "train").to_numpy()
-        data["weight"] = magnitude_weights(data["llm_f1"].to_numpy(), data["rag_f1"].to_numpy(), train_mask,
-                                           weight_floor)
+        data["weight"] = magnitude_weights(
+            data["llm_f1"].to_numpy(), data["rag_f1"].to_numpy(), train_mask, weight_floor
+        )
     return data
 
 
@@ -113,11 +124,12 @@ def batch_order(n: int, seed: int, shuffle: bool) -> np.ndarray:
     return np.random.default_rng(seed).permutation(n) if shuffle else np.arange(n)
 
 
-def iterate_batches(part: pd.DataFrame, tokenizer, max_len: int, batch_size: int, order: np.ndarray,
-                    weighted: bool) -> Iterator[tuple[dict[str, torch.Tensor], torch.Tensor, torch.Tensor | None]]:
+def iterate_batches(
+    part: pd.DataFrame, tokenizer, max_len: int, batch_size: int, order: np.ndarray, weighted: bool
+) -> Iterator[tuple[dict[str, torch.Tensor], torch.Tensor, torch.Tensor | None]]:
     """Tokenized batches with float32 labels and, for weighted estimators, float32 weights."""
     for start in range(0, len(order), batch_size):
-        sub = part.iloc[order[start:start + batch_size]]
+        sub = part.iloc[order[start : start + batch_size]]
         encoding = tokenize(tokenizer, sub["text"].tolist(), max_len)
         labels = torch.tensor(sub["label"].to_numpy(np.float32))
         weights = torch.tensor(sub["weight"].to_numpy(np.float32)) if weighted else None
@@ -138,20 +150,23 @@ def _to_device(encoding: dict[str, torch.Tensor], device: str) -> dict[str, torc
     return {k: v.to(device) for k, v in encoding.items()}
 
 
-def _fit(model: BenefitRouter, train: pd.DataFrame, tokenizer, config: TrainConfig, device: str,
-         weighted: bool) -> None:
+def _fit(
+    model: BenefitRouter, train: pd.DataFrame, tokenizer, config: TrainConfig, device: str, weighted: bool
+) -> None:
     """Minimize L = mean_train[w_i BCE(b_theta(q_i), z_i)] (Section 3.2; w_i = 1 for unweighted estimators)."""
     params = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(params, lr=config.lr, weight_decay=config.weight_decay)
     steps = config.epochs * ((len(train) + config.batch_size - 1) // config.batch_size)
-    schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=config.lr, total_steps=steps,
-                                                   pct_start=config.pct_start)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, max_lr=config.lr, total_steps=steps, pct_start=config.pct_start
+    )
     order = batch_order(len(train), config.seed, shuffle=True)
     step = 0
     for _ in range(config.epochs):
         model.train()
-        for encoding, labels, weights in iterate_batches(train, tokenizer, config.max_len, config.batch_size,
-                                                         order, weighted):
+        for encoding, labels, weights in iterate_batches(
+            train, tokenizer, config.max_len, config.batch_size, order, weighted
+        ):
             optimizer.zero_grad()
             logits = model(_to_device(encoding, device))
             weight = weights.to(device) if weights is not None else None
@@ -165,27 +180,44 @@ def _fit(model: BenefitRouter, train: pd.DataFrame, tokenizer, config: TrainConf
 
 
 @torch.no_grad()
-def predict_scores(model: BenefitRouter, part: pd.DataFrame, tokenizer, max_len: int, batch_size: int,
-                   device: str) -> np.ndarray:
+def predict_scores(
+    model: BenefitRouter, part: pd.DataFrame, tokenizer, max_len: int, batch_size: int, device: str
+) -> np.ndarray:
     """sigmoid(logit) for every row of ``part`` in frame order (float32)."""
     model.eval()
     order = batch_order(len(part), 0, shuffle=False)
-    out = [torch.sigmoid(model(_to_device(encoding, device))).cpu().numpy()
-           for encoding, _, _ in iterate_batches(part, tokenizer, max_len, batch_size, order, weighted=False)]
+    out = [
+        torch.sigmoid(model(_to_device(encoding, device))).cpu().numpy()
+        for encoding, _, _ in iterate_batches(part, tokenizer, max_len, batch_size, order, weighted=False)
+    ]
     return np.concatenate(out) if out else np.zeros(0, dtype=np.float32)
 
 
 def checkpoint_payload(model: BenefitRouter, estimator: Estimator, config: TrainConfig, tag: str) -> dict:
     """Checkpoint dict loadable by ``benerag.router.score.load_checkpoint``."""
-    return {"state_dict": {k: v.cpu() for k, v in model.state_dict().items()}, "encoder": config.encoder,
-            "max_len": config.max_len, "seed": config.seed, "epochs": config.epochs,
-            "batch_size": config.batch_size, "tag": tag, "estimator": estimator.name,
-            "text_variant": estimator.text_variant}
+    return {
+        "state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
+        "encoder": config.encoder,
+        "max_len": config.max_len,
+        "seed": config.seed,
+        "epochs": config.epochs,
+        "batch_size": config.batch_size,
+        "tag": tag,
+        "estimator": estimator.name,
+        "text_variant": estimator.text_variant,
+    }
 
 
-def train_router(frame: pd.DataFrame, estimator: Estimator, config: TrainConfig | None = None,
-                 device: str = "cpu", eps: float = BENEFIT_EPS, text_variant: str | None = None,
-                 checkpoint_path: str | Path | None = None, tag: str = "") -> TrainResult:
+def train_router(
+    frame: pd.DataFrame,
+    estimator: Estimator,
+    config: TrainConfig | None = None,
+    device: str = "cpu",
+    eps: float = BENEFIT_EPS,
+    text_variant: str | None = None,
+    checkpoint_path: str | Path | None = None,
+    tag: str = "",
+) -> TrainResult:
     """Train one estimator on the frame's train rows and score its validation and test rows (Eq. (5))."""
     config = config or TrainConfig()
     if text_variant is not None:

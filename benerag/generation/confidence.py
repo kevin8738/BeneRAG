@@ -26,7 +26,8 @@ NO_NUMBER_STEP = "none"
 _NUMBER = r"(\d+(?:\.\d+)?|\.\d+)"
 _LEAD = re.compile(r"^\s*\**\s*" + _NUMBER + r"\b")
 _CONFIDENCE_LINE = re.compile(
-    r"confidence(?:[ \t]+(?:level|score))?[ \t]*\**[ \t]*[:：][ \t]*\**[ \t]*" + _NUMBER + r"(?![.)]\s)", re.I)
+    r"confidence(?:[ \t]+(?:level|score))?[ \t]*\**[ \t]*[:：][ \t]*\**[ \t]*" + _NUMBER + r"(?![.)]\s)", re.I
+)
 _BOLD = re.compile(r"\*\*\s*" + _NUMBER + r"\s*\*\*")
 _BARE_LINE = re.compile(r"^\s*\**\s*" + _NUMBER + r"\s*\**\s*$")
 _ANY_NUMBER = re.compile(r"(?<![\d.])" + _NUMBER)
@@ -87,7 +88,10 @@ def _first_number(text: str) -> str | None:
 
 
 UNIFIED_STEPS: tuple[tuple[str, Callable[[str], str | None]], ...] = (
-    ("lead", _lead), ("confidence_line", _confidence_line), ("bold_number", _bold), ("bare_line", _bare_line),
+    ("lead", _lead),
+    ("confidence_line", _confidence_line),
+    ("bold_number", _bold),
+    ("bare_line", _bare_line),
     ("first_number", _first_number),
 )
 

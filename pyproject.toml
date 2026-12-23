@@ -36,7 +36,7 @@ data = ["datasets>=2.19", "huggingface_hub>=0.23"]
 api = ["openai>=1.40", "anthropic>=0.40"]
 retrieval = ["rank-bm25>=0.2.2", "sentence-transformers>=3.0"]
 figures = ["pypdf>=4.0"]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff==0.17.8"]
 
 [tool.setuptools.packages.find]
 include = ["benerag*"]

@@ -53,9 +53,11 @@ def main() -> None:
     defaults = default_specs(args.protocol)
     frozen: dict[str, ScoreSource] = {s.name: s for s in map(ScoreSource.parse, args.frozen or defaults["frozen"])}
     taus = frozen_thresholds(frozen, frame_outcomes(args.canonical_frame)["val"])
-    routers = RouterSet(frozen={name: (src, taus[name]) for name, src in frozen.items()},
-                        common=[ScoreSource.parse(s) for s in args.common or defaults["common"]],
-                        retrained=[ScoreSource.parse(s) for s in args.retrained or defaults["retrained"]])
+    routers = RouterSet(
+        frozen={name: (src, taus[name]) for name, src in frozen.items()},
+        common=[ScoreSource.parse(s) for s in args.common or defaults["common"]],
+        retrained=[ScoreSource.parse(s) for s in args.retrained or defaults["retrained"]],
+    )
     frame = read_table(args.frame or protocol_frame_path(args.protocol))
     result = evaluate_adaptation(frame, routers, ADAPTATION_CONFIGS[args.protocol])
     result.update({"protocol": args.protocol, "canonical_taus": taus})

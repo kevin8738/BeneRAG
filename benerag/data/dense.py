@@ -45,8 +45,12 @@ def dense_similarities(pool_embeddings: Sequence[np.ndarray], query_embedding: n
 
 def dense_context_record(pool: dict, ranking: Sequence[int]) -> dict:
     """Stored dense context record for one pool record."""
-    return {"qid": pool["qid"], "context": join_context(pool["pool"], ranking), "dense_rank": list(ranking),
-            "pool_sha256": pool["pool_sha256"]}
+    return {
+        "qid": pool["qid"],
+        "context": join_context(pool["pool"], ranking),
+        "dense_rank": list(ranking),
+        "pool_sha256": pool["pool_sha256"],
+    }
 
 
 def load_encoder(device: str = "cpu", revision: str | None = MODEL_REVISION):
@@ -58,8 +62,13 @@ def load_encoder(device: str = "cpu", revision: str | None = MODEL_REVISION):
 
 def encode(model, texts: Sequence[str], prefix: str = "") -> np.ndarray:
     """Normalized embeddings of ``prefix + text`` for each text."""
-    return model.encode([prefix + str(t) for t in texts], batch_size=ENCODE_BATCH, normalize_embeddings=True,
-                        show_progress_bar=False, prompt="")
+    return model.encode(
+        [prefix + str(t) for t in texts],
+        batch_size=ENCODE_BATCH,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+        prompt="",
+    )
 
 
 def encode_questions(model, questions: Sequence[object]) -> np.ndarray:
@@ -80,18 +89,32 @@ class DenseRanker:
         if uncached:
             self.cache.update(zip(uncached, encode(self.model, uncached), strict=True))
         queries = encode_questions(self.model, questions)
-        return [dense_context_record(p, dense_ranking(dense_similarities([self.cache[c] for c in p["pool"]], q)))
-                for p, q in zip(pools, queries, strict=True)]
+        return [
+            dense_context_record(p, dense_ranking(dense_similarities([self.cache[c] for c in p["pool"]], q)))
+            for p, q in zip(pools, queries, strict=True)
+        ]
 
 
 def encode_pool_tensor(model, pool_chunks: Sequence[str]):
     """Normalized embeddings of a dataset pool as a tensor on the encoder's device."""
-    return model.encode(list(pool_chunks), batch_size=ENCODE_BATCH, normalize_embeddings=True,
-                        show_progress_bar=False, prompt="", convert_to_tensor=True)
+    return model.encode(
+        list(pool_chunks),
+        batch_size=ENCODE_BATCH,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+        prompt="",
+        convert_to_tensor=True,
+    )
 
 
 def bge_pool_scores(model, pool_tensor, questions: Sequence[object]) -> np.ndarray:
     """Cosine of each question (rows) with each dataset-pool chunk (columns): float32 matmul, returned as float32."""
-    query_emb = model.encode([QUERY_PREFIX + str(q) for q in questions], batch_size=ENCODE_BATCH,
-                             normalize_embeddings=True, show_progress_bar=False, prompt="", convert_to_tensor=True)
+    query_emb = model.encode(
+        [QUERY_PREFIX + str(q) for q in questions],
+        batch_size=ENCODE_BATCH,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+        prompt="",
+        convert_to_tensor=True,
+    )
     return (query_emb @ pool_tensor.T).float().cpu().numpy()

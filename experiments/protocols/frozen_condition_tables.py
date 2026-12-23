@@ -57,8 +57,9 @@ class AnswerScores:
 
 def retrieval_sensitivity(test: SplitOutcomes, scores: AnswerScores) -> list[Condition]:
     conditions = [Condition("Canonical (420/280, top-3, 700 chars)", test.rag)]
-    return conditions + [Condition(c, scores.aligned("retrieval_sensitivity", config=c))
-                         for c in RETRIEVAL_SENSITIVITY_CONFIGS]
+    return conditions + [
+        Condition(c, scores.aligned("retrieval_sensitivity", config=c)) for c in RETRIEVAL_SENSITIVITY_CONFIGS
+    ]
 
 
 def context_robustness(test: SplitOutcomes, scores: AnswerScores) -> list[Condition]:
@@ -66,14 +67,21 @@ def context_robustness(test: SplitOutcomes, scores: AnswerScores) -> list[Condit
     partial = scores.aligned("partial_evidence")
     if not np.array_equal(~np.isnan(partial), hotpot):
         raise ValueError("partial-evidence answers must cover exactly the HotpotQA test questions")
-    return [Condition("Canonical (pooled)", test.rag), Condition("2,000-char context", scores.aligned("context_2000")),
-            Condition("HotpotQA canonical", test.rag, hotpot), Condition("HotpotQA partial evidence", partial, hotpot)]
+    return [
+        Condition("Canonical (pooled)", test.rag),
+        Condition("2,000-char context", scores.aligned("context_2000")),
+        Condition("HotpotQA canonical", test.rag, hotpot),
+        Condition("HotpotQA partial evidence", partial, hotpot),
+    ]
 
 
 def ratio_sweep(test: SplitOutcomes, scores: AnswerScores) -> list[Condition]:
-    return [Condition("1:0 (clean)", scores.aligned("clean", split="test")),
-            Condition("1:1", scores.aligned("ratio_1to1")), Condition("1:2", scores.aligned("ratio_1to2")),
-            Condition("1:5 (canonical)", test.rag)]
+    return [
+        Condition("1:0 (clean)", scores.aligned("clean", split="test")),
+        Condition("1:1", scores.aligned("ratio_1to1")),
+        Condition("1:2", scores.aligned("ratio_1to2")),
+        Condition("1:5 (canonical)", test.rag),
+    ]
 
 
 TABLES: dict[str, Callable[[SplitOutcomes, AnswerScores], list[Condition]]] = {
@@ -88,8 +96,12 @@ def main() -> None:
     parser.add_argument("--table", required=True, choices=sorted(TABLES))
     parser.add_argument("--canonical-frame", default=str(canonical_frame_path()))
     parser.add_argument("--corpus", default=str(source_questions_path()), help="CSV with qid and gold_answers")
-    parser.add_argument("--router", action="append", default=None,
-                        help="NAME=STEM[@COLUMN] frozen router score pair (repeatable; default BeneRAG)")
+    parser.add_argument(
+        "--router",
+        action="append",
+        default=None,
+        help="NAME=STEM[@COLUMN] frozen router score pair (repeatable; default BeneRAG)",
+    )
     parser.add_argument("--answers-root", default=None, help="directory with <protocol>/rag_answers.parquet")
     parser.add_argument("--out-dir", default=str(protocol_results_dir()))
     args = parser.parse_args()
@@ -99,20 +111,25 @@ def main() -> None:
     specs = args.router or [f"BeneRAG={score_stem(run_stem('benerag'))}"]
     sources: dict[str, ScoreSource] = {s.name: s for s in map(ScoreSource.parse, specs)}
     taus = frozen_thresholds(sources, outcomes["val"])
-    answers = (protocol_answers_path if args.answers_root is None
-               else (lambda p: f"{args.answers_root}/{p}/rag_answers.parquet"))
+    answers = (
+        protocol_answers_path
+        if args.answers_root is None
+        else (lambda p: f"{args.answers_root}/{p}/rag_answers.parquet")
+    )
     conditions = TABLES[args.table](test, AnswerScores(test, read_gold(args.corpus), answers))
     routers = {name: (src.load("test", test.qids), taus[name]) for name, src in sources.items()}
     rows = frozen_condition_table(conditions, test, routers)
     hotpot = test.dataset == HOTPOT
     for row, cond in zip(rows, conditions, strict=True):
         row["HotpotQA_RAG_F1"] = float(np.asarray(cond.rag)[hotpot].mean())
-    result = {"table": args.table, "taus": taus, "rows": rows,
-              "always_llm_hotpotqa_f1": float(test.llm[hotpot].mean())}
+    result = {"table": args.table, "taus": taus, "rows": rows, "always_llm_hotpotqa_f1": float(test.llm[hotpot].mean())}
     write_json(f"{args.out_dir}/{args.table}.json", result)
     lines = frozen_condition_markdown(args.table, rows, list(sources))
-    lines += ["", "HotpotQA RAG F1: " + ", ".join(f"{r['condition']} {num(r['HotpotQA_RAG_F1'])}" for r in rows),
-              f"Always LLM HotpotQA F1: {num(result['always_llm_hotpotqa_f1'])}"]
+    lines += [
+        "",
+        "HotpotQA RAG F1: " + ", ".join(f"{r['condition']} {num(r['HotpotQA_RAG_F1'])}" for r in rows),
+        f"Always LLM HotpotQA F1: {num(result['always_llm_hotpotqa_f1'])}",
+    ]
     with open(f"{args.out_dir}/{args.table}.md", "w", encoding="utf-8") as stream:
         stream.write("\n".join(lines) + "\n")
     print("\n".join(lines))

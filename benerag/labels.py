@@ -44,8 +44,9 @@ def raw_magnitude_weights(llm_f1: ArrayLike, rag_f1: ArrayLike, floor: float = W
     return np.maximum(np.abs(benefit_margin(llm_f1, rag_f1)), floor)
 
 
-def magnitude_weights(llm_f1: ArrayLike, rag_f1: ArrayLike, train_mask: ArrayLike,
-                      floor: float = WEIGHT_FLOOR) -> np.ndarray:
+def magnitude_weights(
+    llm_f1: ArrayLike, rag_f1: ArrayLike, train_mask: ArrayLike, floor: float = WEIGHT_FLOOR
+) -> np.ndarray:
     """Weights w_i = v_i / mean_train(v) of the weighted BCE (Section 3.2) for every row."""
     raw = raw_magnitude_weights(llm_f1, rag_f1, floor)
     return raw / raw[np.asarray(train_mask, dtype=bool)].mean()

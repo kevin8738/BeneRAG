@@ -53,5 +53,6 @@ def read_titles(path: str | Path) -> dict[str, list[str]]:
 
 def frozen_thresholds(sources: Mapping[str, ScoreSource], canonical_val: SplitOutcomes) -> dict[str, float]:
     """Each router's tau selected on the canonical validation frame (Appendix C.2), kept fixed under a protocol."""
-    return {name: threshold_on(source.load("val", canonical_val.qids), canonical_val)
-            for name, source in sources.items()}
+    return {
+        name: threshold_on(source.load("val", canonical_val.qids), canonical_val) for name, source in sources.items()
+    }

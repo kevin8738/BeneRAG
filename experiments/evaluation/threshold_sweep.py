@@ -31,12 +31,17 @@ def main() -> None:
     stem = run_stem("benerag")
     val, test = load_split(args.frame, "val"), load_split(args.frame, "test")
     tau = select_threshold(registry.scores(stem, "val", val["qid"]), val["llm_f1"], val["rag_f1"])
-    sweep = threshold_sweep(registry.scores(stem, "test", test["qid"]), test["llm_f1"].to_numpy(float),
-                            test["rag_f1"].to_numpy(float), tau)
-    lines = [f"tau* {sweep['tau_star']}: F1 {sweep['F1_at_tau_star']:.4f}, RR {sweep['RR_at_tau_star']:.4f}; "
-             f"sweep peak F1 {sweep['peak_F1']:.4f} at RR {sweep['peak_RR']:.4f} (tau {sweep['peak_tau']}).", ""]
-    lines += markdown_table(["alpha", "best tau", "best U_call", "U_call at tau*"],
-                            [[a, *sweep[f"alpha_{a:g}"].values()] for a in ALPHAS])
+    sweep = threshold_sweep(
+        registry.scores(stem, "test", test["qid"]), test["llm_f1"].to_numpy(float), test["rag_f1"].to_numpy(float), tau
+    )
+    lines = [
+        f"tau* {sweep['tau_star']}: F1 {sweep['F1_at_tau_star']:.4f}, RR {sweep['RR_at_tau_star']:.4f}; "
+        f"sweep peak F1 {sweep['peak_F1']:.4f} at RR {sweep['peak_RR']:.4f} (tau {sweep['peak_tau']}).",
+        "",
+    ]
+    lines += markdown_table(
+        ["alpha", "best tau", "best U_call", "U_call at tau*"], [[a, *sweep[f"alpha_{a:g}"].values()] for a in ALPHAS]
+    )
     write_result(args.out_dir, "threshold_sweep", {"router": stem, **sweep}, "Decision-threshold sweep", lines)
 
 

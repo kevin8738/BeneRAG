@@ -35,8 +35,9 @@ class Variant:
     frame: str = "canonical"
 
 
-def own_threshold_row(val_scores: np.ndarray, test_scores: np.ndarray, val: pd.DataFrame,
-                      test: pd.DataFrame) -> dict[str, float]:
+def own_threshold_row(
+    val_scores: np.ndarray, test_scores: np.ndarray, val: pd.DataFrame, test: pd.DataFrame
+) -> dict[str, float]:
     """Validation tau (Appendix C.2), the test operating point at that tau and the test benefit AUROC."""
     tau = select_threshold(val_scores, val["llm_f1"], val["rag_f1"])
     test_point = policy_metrics(test_scores > tau, test)
@@ -51,17 +52,23 @@ def always_rag_row(test: pd.DataFrame, alpha: float = UTILITY_ALPHA) -> dict[str
     return {"F1": rag, "RR": 1.0, "U_call": u_call(rag, 1.0, alpha)}
 
 
-INPUT_ABLATION = (Variant("question", run_stem("benerag", tag="txt-question")),
-                  Variant("samples", run_stem("benerag", tag="txt-samples")),
-                  Variant("question + samples", run_stem("benerag", tag="txt-qs")),
-                  Variant("full", run_stem("benerag")))
-SAMPLE_COUNT = (Variant("K=1", run_stem("benerag", tag="k1"), "k1"),
-                Variant("K=3", run_stem("benerag"), "canonical"),
-                Variant("K=5", run_stem("benerag", tag="k5"), "k5"))
-BENEFIT_MARGIN = (Variant("eps 0.02", run_stem("benerag", tag="eps0.02")),
-                  Variant("eps 0.05", run_stem("benerag")),
-                  Variant("eps 0.10", run_stem("benerag", tag="eps0.10")),
-                  Variant("eps 0.15", run_stem("benerag", tag="eps0.15")))
+INPUT_ABLATION = (
+    Variant("question", run_stem("benerag", tag="txt-question")),
+    Variant("samples", run_stem("benerag", tag="txt-samples")),
+    Variant("question + samples", run_stem("benerag", tag="txt-qs")),
+    Variant("full", run_stem("benerag")),
+)
+SAMPLE_COUNT = (
+    Variant("K=1", run_stem("benerag", tag="k1"), "k1"),
+    Variant("K=3", run_stem("benerag"), "canonical"),
+    Variant("K=5", run_stem("benerag", tag="k5"), "k5"),
+)
+BENEFIT_MARGIN = (
+    Variant("eps 0.02", run_stem("benerag", tag="eps0.02")),
+    Variant("eps 0.05", run_stem("benerag")),
+    Variant("eps 0.10", run_stem("benerag", tag="eps0.10")),
+    Variant("eps 0.15", run_stem("benerag", tag="eps0.15")),
+)
 DOCUMENT_DISJOINT = (Variant("BeneRAG document-disjoint", run_stem("benerag", tag="docsplit")),)
 
 
@@ -78,8 +85,12 @@ class VariantContext:
 
     def row(self, variant: Variant) -> dict[str, float]:
         val, test = self.splits(variant.frame)
-        return own_threshold_row(self.registry.scores(variant.stem, "val", val["qid"]),
-                                 self.registry.scores(variant.stem, "test", test["qid"]), val, test)
+        return own_threshold_row(
+            self.registry.scores(variant.stem, "val", val["qid"]),
+            self.registry.scores(variant.stem, "test", test["qid"]),
+            val,
+            test,
+        )
 
 
 def input_ablation(ctx: VariantContext) -> dict[str, object]:
@@ -97,8 +108,10 @@ def benefit_margin(ctx: VariantContext) -> dict[str, object]:
     test = ctx.splits("canonical")[1]
     margin = (test["rag_f1"] - test["llm_f1"]).to_numpy()
     low, high = EPS_CHANGE_RANGE
-    return {"rows": {v.label: ctx.row(v) for v in BENEFIT_MARGIN},
-            "test_labels_changeable_0.02_to_0.15": int(((margin > low) & (margin <= high)).sum())}
+    return {
+        "rows": {v.label: ctx.row(v) for v in BENEFIT_MARGIN},
+        "test_labels_changeable_0.02_to_0.15": int(((margin > low) & (margin <= high)).sum()),
+    }
 
 
 def document_disjoint(ctx: VariantContext) -> dict[str, object]:

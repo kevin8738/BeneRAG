@@ -70,8 +70,14 @@ def train(args: argparse.Namespace, splits: dict[str, pd.DataFrame], config: skr
     start = time.time()
 
     def checkpoint(epoch: int) -> None:
-        skr.save_checkpoint(args.out_dir / f"checkpoint_epoch_{epoch:02d}.pt", trainer.model, optimizer, epoch,
-                            prior + time.time() - start, trainer.cuda)
+        skr.save_checkpoint(
+            args.out_dir / f"checkpoint_epoch_{epoch:02d}.pt",
+            trainer.model,
+            optimizer,
+            epoch,
+            prior + time.time() - start,
+            trainer.cuda,
+        )
 
     trainer.train(optimizer, range(first, config.epochs), print, checkpoint)
     return trainer
@@ -88,9 +94,16 @@ def main() -> None:
     tau = decision_rule("skr").select(val_scores, val["llm_f1"], val["rag_f1"])
     write_scores(args.out_dir / "skr_val.csv", val["qid"], val_scores)
     write_scores(args.out_dir / "skr_test.csv", splits["test"]["qid"], test_scores)
-    write_json(args.out_dir / "skr_selection.json",
-               {"tau": tau, "label_counts": skr.label_counts(splits["train_full"]), "config": asdict(config),
-                "device": args.device, "smoke_rows_per_split": args.smoke})
+    write_json(
+        args.out_dir / "skr_selection.json",
+        {
+            "tau": tau,
+            "label_counts": skr.label_counts(splits["train_full"]),
+            "config": asdict(config),
+            "device": args.device,
+            "smoke_rows_per_split": args.smoke,
+        },
+    )
     print(f"SKR tau {tau:.10f}; kept {len(splits['train'])} of {len(splits['train_full'])} training questions")
 
 

@@ -17,8 +17,12 @@ from benerag.paths import errors_dir
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cases", type=Path, default=errors_dir("taxonomy", "cases_qwen35.csv"),
-                    help="source-generator case frame written by experiments/errors/error_taxonomy.py")
+    ap.add_argument(
+        "--cases",
+        type=Path,
+        default=errors_dir("taxonomy", "cases_qwen35.csv"),
+        help="source-generator case frame written by experiments/errors/error_taxonomy.py",
+    )
     ap.add_argument("--out", type=Path, default=errors_dir("sample120.csv"))
     args = ap.parse_args()
     cases = pd.read_csv(args.cases, dtype={"qid": str}, encoding="utf-8-sig", keep_default_na=False)

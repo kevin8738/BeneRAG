@@ -40,11 +40,14 @@ def read_cases(path: Path) -> pd.DataFrame:
 
 def text_facts(result: dict) -> dict[str, object]:
     dist = result["distributions"]
-    return {"conflict_counts": [dist[p]["harmful"][CONFLICT] for p in (ROUTER, FC)],
-            "conflict_uncertain_short_answer": [dist[p]["conflict"]["conflict_uncertain_short_answer"]
-                                                for p in (ROUTER, FC)],
-            "unassigned_residuals": {p: [dist[p]["harmful"][OTHER], dist[p]["missed"][OTHER]] for p in (ROUTER, FC)},
-            "router_errors": {"missed": dist[ROUTER]["missed_total"], "harmful": dist[ROUTER]["harmful_total"]}}
+    return {
+        "conflict_counts": [dist[p]["harmful"][CONFLICT] for p in (ROUTER, FC)],
+        "conflict_uncertain_short_answer": [
+            dist[p]["conflict"]["conflict_uncertain_short_answer"] for p in (ROUTER, FC)
+        ],
+        "unassigned_residuals": {p: [dist[p]["harmful"][OTHER], dist[p]["missed"][OTHER]] for p in (ROUTER, FC)},
+        "router_errors": {"missed": dist[ROUTER]["missed_total"], "harmful": dist[ROUTER]["harmful_total"]},
+    }
 
 
 def main() -> None:
@@ -56,15 +59,18 @@ def main() -> None:
     results = summary["generators"]
     cases = {g: read_cases(args.taxonomy_dir / f"cases_{g}.csv") for g in results}
     source = summary["source"]
-    write_json(args.out, {
-        "row_labels": [row[0] for row in EXACT_ROWS],
-        "exact": {g: exact_contributions(c) for g, c in cases.items()},
-        "generator_matched_errors": {g: matched_rate_row(cases[g], r) for g, r in results.items()},
-        "error_candidates": {g: r["eligible"] for g, r in results.items()},
-        "source_error_uncertainty": results[source]["router_minus_fc"],
-        "text_facts": {g: text_facts(r) for g, r in results.items()},
-        "largest_positive_contribution": {g: r["largest_positive_contribution"] for g, r in results.items()},
-    })
+    write_json(
+        args.out,
+        {
+            "row_labels": [row[0] for row in EXACT_ROWS],
+            "exact": {g: exact_contributions(c) for g, c in cases.items()},
+            "generator_matched_errors": {g: matched_rate_row(cases[g], r) for g, r in results.items()},
+            "error_candidates": {g: r["eligible"] for g, r in results.items()},
+            "source_error_uncertainty": results[source]["router_minus_fc"],
+            "text_facts": {g: text_facts(r) for g, r in results.items()},
+            "largest_positive_contribution": {g: r["largest_positive_contribution"] for g, r in results.items()},
+        },
+    )
     print(f"-> {args.out}")
 
 

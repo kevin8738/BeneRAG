@@ -10,14 +10,23 @@ from benerag.router.frame import (
     split_frame,
 )
 
-FRAME = pd.DataFrame({"qid": ["a", "b", "c"], "split": ["train", "val", "test"], "llm_f1": [0.0, 1.0, 0.5],
-                      "rag_f1": [0.0, 0.0, 0.5], "rag_em": [0.0, 0.0, 0.0], "y_benefit": [0, 0, 0],
-                      "text": ["t1", "t2", "t3"]})
+FRAME = pd.DataFrame(
+    {
+        "qid": ["a", "b", "c"],
+        "split": ["train", "val", "test"],
+        "llm_f1": [0.0, 1.0, 0.5],
+        "rag_f1": [0.0, 0.0, 0.5],
+        "rag_em": [0.0, 0.0, 0.0],
+        "y_benefit": [0, 0, 0],
+        "text": ["t1", "t2", "t3"],
+    }
+)
 
 
 def test_rescore_retrieval_branch_replaces_only_the_retrieval_outcomes():
-    out = rescore_retrieval_branch(FRAME, {"a": "Paris", "b": "x", "c": "Rome"},
-                                   {"a": "['Paris']", "b": "['y']", "c": "['Rome']"})
+    out = rescore_retrieval_branch(
+        FRAME, {"a": "Paris", "b": "x", "c": "Rome"}, {"a": "['Paris']", "b": "['y']", "c": "['Rome']"}
+    )
     assert out["rag_f1"].tolist() == [1.0, 0.0, 1.0]
     assert out["rag_em"].tolist() == [1.0, 0.0, 1.0]
     assert out["y_benefit"].tolist() == [1, 0, 1]

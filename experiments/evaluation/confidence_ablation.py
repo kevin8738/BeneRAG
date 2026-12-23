@@ -31,12 +31,21 @@ def main() -> None:
     args = ap.parse_args()
     test = load_split(args.frame, "test")
     registry = registry_from_args(args)
-    result = confidence_ablation(test, registry.scores(FULL, "test", test["qid"]),
-                                 registry.scores(WITHOUT_CONFIDENCE, "test", test["qid"]))
-    lines = markdown_table(["Full - without confidence", "mean", "95% CI"],
-                           [[k, v["mean"], v["ci95"]] for k, v in result.items()], signed=True)
-    write_result(args.out_dir, "confidence_ablation", {"runs": [FULL, WITHOUT_CONFIDENCE], **result},
-                 "Confidence-input ablation", lines)
+    result = confidence_ablation(
+        test, registry.scores(FULL, "test", test["qid"]), registry.scores(WITHOUT_CONFIDENCE, "test", test["qid"])
+    )
+    lines = markdown_table(
+        ["Full - without confidence", "mean", "95% CI"],
+        [[k, v["mean"], v["ci95"]] for k, v in result.items()],
+        signed=True,
+    )
+    write_result(
+        args.out_dir,
+        "confidence_ablation",
+        {"runs": [FULL, WITHOUT_CONFIDENCE], **result},
+        "Confidence-input ablation",
+        lines,
+    )
 
 
 if __name__ == "__main__":

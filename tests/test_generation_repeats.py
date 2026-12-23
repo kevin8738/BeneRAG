@@ -23,7 +23,8 @@ def test_extension_order_and_blocks():
 
 def test_seeds_label_variation_and_stopping():
     assert rp.pass_seed(-1, 3) == 1003 and rp.pass_seed(2, 4) == 20204
-    records = [{"qid": "a", "rep": r, "llm_f1": f} for r, f in enumerate([0.0, 1.0])] + \
-              [{"qid": "b", "rep": r, "llm_f1": 0.0} for r in range(2)]
+    records = [{"qid": "a", "rep": r, "llm_f1": f} for r, f in enumerate([0.0, 1.0])] + [
+        {"qid": "b", "rep": r, "llm_f1": 0.0} for r in range(2)
+    ]
     assert rp.label_varying(records, ["a", "b"], {"a": 0.5, "b": 0.5}, reps=2) == 1
     assert not rp.should_stop(-1, 400) and rp.should_stop(0, 300) and not rp.should_stop(3, 299)

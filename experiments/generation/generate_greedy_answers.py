@@ -43,13 +43,17 @@ def main() -> None:
     spec = GENERATORS[SOURCE_GENERATOR]
     tokenizer, model = load_tokenizer(spec), load_model(spec, args.device)
     set_deterministic()
-    kwargs = {**spec.decoding("rag").generate_kwargs(), "eos_token_id": end_of_turn_ids(spec, tokenizer, model),
-              "pad_token_id": tokenizer.pad_token_id}
+    kwargs = {
+        **spec.decoding("rag").generate_kwargs(),
+        "eos_token_id": end_of_turn_ids(spec, tokenizer, model),
+        "pad_token_id": tokenizer.pad_token_id,
+    }
     out.parent.mkdir(parents=True, exist_ok=True)
     for start in range(0, len(qids), BATCH_SIZE):
-        batch = qids[start:start + BATCH_SIZE]
-        prompts = [render_chat_prompt(tokenizer, *job_prompt("llm", questions[q]), spec.chat_template_kwargs)
-                   for q in batch]
+        batch = qids[start : start + BATCH_SIZE]
+        prompts = [
+            render_chat_prompt(tokenizer, *job_prompt("llm", questions[q]), spec.chat_template_kwargs) for q in batch
+        ]
         texts = generate_texts(tokenizer, model, prompts, kwargs)
         with out.open("a", encoding="utf-8") as stream:
             for qid, text in zip(batch, texts, strict=True):

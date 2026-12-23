@@ -49,23 +49,30 @@ def budget_row(scores: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray) -> di
     return {k: float(v.mean()) for k, v in served_at_budgets(scores, llm_f1, rag_f1).items()}
 
 
-def paired_budget_differences(scores_a: np.ndarray, scores_b: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray,
-                              n_boot: int = 10_000) -> dict[str, dict[str, object]]:
+def paired_budget_differences(
+    scores_a: np.ndarray, scores_b: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray, n_boot: int = 10_000
+) -> dict[str, dict[str, object]]:
     """Mean and paired-bootstrap CI of F1(a) - F1(b) at every exact budget (decisions fixed)."""
     served_a = served_at_budgets(scores_a, llm_f1, rag_f1)
     served_b = served_at_budgets(scores_b, llm_f1, rag_f1)
     return paired_bootstrap_ci({k: served_a[k] - served_b[k] for k in BUDGET_KEYS}, n_boot=n_boot)
 
 
-def five_seed_differences(served_a: Mapping[int, Mapping[str, np.ndarray]],
-                          served_b: Mapping[int, Mapping[str, np.ndarray]]) -> dict[str, float]:
+def five_seed_differences(
+    served_a: Mapping[int, Mapping[str, np.ndarray]], served_b: Mapping[int, Mapping[str, np.ndarray]]
+) -> dict[str, float]:
     """Mean over seeds of the seed-matched mean per-question F1 difference at each budget."""
-    return {k: float(np.array([float((served_a[s][k] - served_b[s][k]).mean()) for s in served_a]).mean())
-            for k in BUDGET_KEYS}
+    return {
+        k: float(np.array([float((served_a[s][k] - served_b[s][k]).mean()) for s in served_a]).mean())
+        for k in BUDGET_KEYS
+    }
 
 
-def seed_budget_summary(served_a: Mapping[int, Mapping[str, np.ndarray]], served_b: Mapping[int, Mapping[str, np.ndarray]],
-                        keys: Sequence[str] = BUDGET_KEYS) -> dict[str, dict[str, object]]:
+def seed_budget_summary(
+    served_a: Mapping[int, Mapping[str, np.ndarray]],
+    served_b: Mapping[int, Mapping[str, np.ndarray]],
+    keys: Sequence[str] = BUDGET_KEYS,
+) -> dict[str, dict[str, object]]:
     """Five-seed exact-budget comparison with per-seed and pooled question-bootstrap CIs (Q-B - F-C, Appendix D.1):
     mean difference, positive seeds, seed t-test p, per-seed CIs and the pooled CI of the seed-mean difference.
 
@@ -75,15 +82,22 @@ def seed_budget_summary(served_a: Mapping[int, Mapping[str, np.ndarray]], served
     seeds = sorted(served_a)
     out = {}
     for k in keys:
-        summary = seed_bootstrap_summary({s: served_a[s][k] - served_b[s][k] for s in seeds}, chunk=500,
-                                         reducer="gather_rows")
-        out[k] = {"mean": summary.mean, "n_positive": summary.n_positive, "p_two_sided": summary.p_two_sided,
-                  "per_seed_ci95": summary.per_seed_ci95, "pooled_ci95": summary.pooled_ci95}
+        summary = seed_bootstrap_summary(
+            {s: served_a[s][k] - served_b[s][k] for s in seeds}, chunk=500, reducer="gather_rows"
+        )
+        out[k] = {
+            "mean": summary.mean,
+            "n_positive": summary.n_positive,
+            "p_two_sided": summary.p_two_sided,
+            "per_seed_ci95": summary.per_seed_ci95,
+            "pooled_ci95": summary.pooled_ci95,
+        }
     return out
 
 
-def exact_budget_tables(registry: ScoreRegistry, test: pd.DataFrame, seeds: Sequence[int] = SEEDS,
-                        n_boot: int = 10_000) -> dict[str, object]:
+def exact_budget_tables(
+    registry: ScoreRegistry, test: pd.DataFrame, seeds: Sequence[int] = SEEDS, n_boot: int = 10_000
+) -> dict[str, object]:
     """Table 8 (seed-42 rows, confidence trigger, oracle), Table 9 (seed-42 paired differences with CIs; BeneRAG
     minus the within-environment F-B control), the seed-42 F-B - Q-B differences of Section 4.2, the five-seed mean
     differences (Abstract, Appendix G.4) and the five-seed Q-B - F-C summary (Section 4.2, Appendix D.1)."""
@@ -98,13 +112,20 @@ def exact_budget_tables(registry: ScoreRegistry, test: pd.DataFrame, seeds: Sequ
 
     rows = {label: budget_row(scores(est, REFERENCE_SEED), llm, rag) for label, est in LEARNED_ROWS}
     rows.update({label: budget_row(trigger_scores(name, test), llm, rag) for label, name in TRIGGER_ROWS})
-    differences = {label: paired_budget_differences(scores(a, REFERENCE_SEED), scores(b, REFERENCE_SEED), llm, rag,
-                                                    n_boot) for label, a, b in DIFFERENCE_PAIRS}
+    differences = {
+        label: paired_budget_differences(scores(a, REFERENCE_SEED), scores(b, REFERENCE_SEED), llm, rag, n_boot)
+        for label, a, b in DIFFERENCE_PAIRS
+    }
     differences["BeneRAG - F-B (same device)"] = paired_budget_differences(
-        scores("benerag", REFERENCE_SEED), scores("fb", REFERENCE_SEED, SAME_DEVICE_FB_TAG), llm, rag, n_boot)
+        scores("benerag", REFERENCE_SEED), scores("fb", REFERENCE_SEED, SAME_DEVICE_FB_TAG), llm, rag, n_boot
+    )
     estimators = {e for pairs in (FIVE_SEED_PAIRS, SEED_SUMMARY_PAIRS) for _, a, b in pairs for e in (a, b)}
     served = {est: {s: served_at_budgets(scores(est, s), llm, rag) for s in seeds} for est in sorted(estimators)}
     seed_diffs = {label: five_seed_differences(served[a], served[b]) for label, a, b in FIVE_SEED_PAIRS}
     summaries = {label: seed_budget_summary(served[a], served[b]) for label, a, b in SEED_SUMMARY_PAIRS}
-    return {"budget_F1": rows, "paired_differences": differences, "five_seed_differences": seed_diffs,
-            "five_seed_summaries": summaries}
+    return {
+        "budget_F1": rows,
+        "paired_differences": differences,
+        "five_seed_differences": seed_diffs,
+        "five_seed_summaries": summaries,
+    }

@@ -30,8 +30,13 @@ def main() -> None:
     val, test = load_split(args.frame, "val"), load_split(args.frame, "test")
     use, tau = frozen_decisions(registry_from_args(args), val, test)
     rows = dataset_rows(test, use)
-    write_result(args.out_dir, "dataset_rows", {"tau": tau, "rows": rows}, "Dataset-level rows (source domains)",
-                 metric_table(rows, ["n", "Always LLM", "Always RAG", "BeneRAG", "RR"], first="Dataset"))
+    write_result(
+        args.out_dir,
+        "dataset_rows",
+        {"tau": tau, "rows": rows},
+        "Dataset-level rows (source domains)",
+        metric_table(rows, ["n", "Always LLM", "Always RAG", "BeneRAG", "RR"], first="Dataset"),
+    )
 
 
 if __name__ == "__main__":

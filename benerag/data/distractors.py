@@ -61,8 +61,9 @@ def distinct_documents(rows: pd.DataFrame) -> list:
     return rows.drop_duplicates("source_document")["source_document"].tolist()
 
 
-def dataset_pool(documents: Sequence, chunking: ChunkingSpec = CANONICAL_CHUNKING, size: int = POOL_SIZE,
-                 seed: int = POOL_SEED) -> DistractorPool:
+def dataset_pool(
+    documents: Sequence, chunking: ChunkingSpec = CANONICAL_CHUNKING, size: int = POOL_SIZE, seed: int = POOL_SEED
+) -> DistractorPool:
     """Pool of ``size`` chunks from a seeded permutation of the distinct documents (first-occurrence order)."""
     from rank_bm25 import BM25Okapi
 
@@ -78,13 +79,23 @@ def dataset_pool(documents: Sequence, chunking: ChunkingSpec = CANONICAL_CHUNKIN
         if len(chunks) >= size:
             break
     chunks, owners, paragraphs = chunks[:size], owners[:size], paragraphs[:size]
-    return DistractorPool(chunks=chunks, owners=np.asarray(owners), paragraphs=paragraphs,
-                          doc_index={d: i for i, d in enumerate(docs)},
-                          bm25=BM25Okapi([bm25_tokens(c) for c in chunks]))
+    return DistractorPool(
+        chunks=chunks,
+        owners=np.asarray(owners),
+        paragraphs=paragraphs,
+        doc_index={d: i for i, d in enumerate(docs)},
+        bm25=BM25Okapi([bm25_tokens(c) for c in chunks]),
+    )
 
 
-def mine_distractors(pool: DistractorPool, scores: np.ndarray, n_own: int, excluded_owner: int,
-                     filtered: set[str], ratio: int = DISTRACTORS_PER_OWN_CHUNK) -> tuple[np.ndarray, list[int]]:
+def mine_distractors(
+    pool: DistractorPool,
+    scores: np.ndarray,
+    n_own: int,
+    excluded_owner: int,
+    filtered: set[str],
+    ratio: int = DISTRACTORS_PER_OWN_CHUNK,
+) -> tuple[np.ndarray, list[int]]:
     """(the ``ratio x n_own`` best pool indices outside the excluded document, those whose text is not filtered)."""
     masked = np.where(pool.owners == excluded_owner, -np.inf, np.asarray(scores, dtype=np.float64))
     take = min(ratio * n_own, len(masked))
@@ -122,15 +133,24 @@ class ContextAssembly:
         out, position = [], 0
         for j in self.top:
             end = position + len(self.pool[j])
-            out.append((j < self.n_own, joined[position:min(end, self.max_chars)] if position < self.max_chars else ""))
+            out.append(
+                (j < self.n_own, joined[position : min(end, self.max_chars)] if position < self.max_chars else "")
+            )
             position = end + len(CONTEXT_SEPARATOR)
         return out
 
 
-def assemble_context(pool: DistractorPool, own_chunks: list[str], question: object, excluded_owner: int,
-                     filtered: set[str] | None = None, pool_scores: np.ndarray | None = None,
-                     ratio: int = DISTRACTORS_PER_OWN_CHUNK, top_k: int = TOP_K,
-                     max_chars: int = CONTEXT_CHARS) -> ContextAssembly:
+def assemble_context(
+    pool: DistractorPool,
+    own_chunks: list[str],
+    question: object,
+    excluded_owner: int,
+    filtered: set[str] | None = None,
+    pool_scores: np.ndarray | None = None,
+    ratio: int = DISTRACTORS_PER_OWN_CHUNK,
+    top_k: int = TOP_K,
+    max_chars: int = CONTEXT_CHARS,
+) -> ContextAssembly:
     """Own chunks plus mined distractors, re-ranked by BM25; the top-k joined and cut."""
     from rank_bm25 import BM25Okapi
 
@@ -140,9 +160,14 @@ def assemble_context(pool: DistractorPool, own_chunks: list[str], question: obje
     texts = own_chunks + [pool.chunks[j] for j in distractors]
     ranking = BM25Okapi([bm25_tokens(c) for c in texts]).get_scores(bm25_tokens(question))
     top = rank_by_score(ranking)[:top_k]
-    return ContextAssembly(pool=texts, sources=[NO_DOCUMENT] * len(own_chunks) + distractors, candidates=candidates,
-                           top=top, context=CONTEXT_SEPARATOR.join(texts[j] for j in top)[:max_chars],
-                           max_chars=max_chars)
+    return ContextAssembly(
+        pool=texts,
+        sources=[NO_DOCUMENT] * len(own_chunks) + distractors,
+        candidates=candidates,
+        top=top,
+        context=CONTEXT_SEPARATOR.join(texts[j] for j in top)[:max_chars],
+        max_chars=max_chars,
+    )
 
 
 def context_record(pool: DistractorPool, qid: str, question: object, document: object) -> dict:
@@ -171,8 +196,9 @@ def context_payloads(rows: pd.DataFrame) -> list[tuple]:
     return [(r.qid, r.question, r.source_document) for r in rows.itertuples(index=False)]
 
 
-def dataset_contexts(dataset_rows: pd.DataFrame, targets: pd.DataFrame | None = None,
-                     workers: int = 1) -> Iterator[dict]:
+def dataset_contexts(
+    dataset_rows: pd.DataFrame, targets: pd.DataFrame | None = None, workers: int = 1
+) -> Iterator[dict]:
     """Context records for ``targets`` (default: every row) with the pool drawn from ``dataset_rows``.
 
     ``dataset_rows`` must hold one dataset (columns ``qid``, ``question``, ``source_document``); records are yielded
@@ -194,11 +220,18 @@ def pool_statistics(records: Iterable[dict], corpus: pd.DataFrame) -> dict:
     records = list(records)
     own = np.array([r["n_own"] for r in records])
     pool = own + np.array([r["n_dist"] for r in records])
-    changed = sum(own_document_context(corpus.at[r["qid"], "source_document"], corpus.at[r["qid"], "question"])
-                  != r["context"] for r in records)
-    return {"questions": len(records), "own_chunks_median": float(np.median(own)), "own_chunks_min": int(own.min()),
-            "own_chunks_max": int(own.max()), "pool_over_own_mean": float((pool / own).mean()),
-            "top3_changed_share": changed / len(records)}
+    changed = sum(
+        own_document_context(corpus.at[r["qid"], "source_document"], corpus.at[r["qid"], "question"]) != r["context"]
+        for r in records
+    )
+    return {
+        "questions": len(records),
+        "own_chunks_median": float(np.median(own)),
+        "own_chunks_min": int(own.min()),
+        "own_chunks_max": int(own.max()),
+        "pool_over_own_mean": float((pool / own).mean()),
+        "top3_changed_share": changed / len(records),
+    }
 
 
 def corpus_contexts(corpus: pd.DataFrame, workers: int = 1, qids: Iterable[str] | None = None) -> Iterator[dict]:

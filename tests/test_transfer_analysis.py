@@ -48,8 +48,13 @@ def test_budget_differences_use_paper_masks(toy):
     assert np.array_equal(res["50%"], np.where(a[0.5], rag, llm) - np.where(b[0.5], rag, llm))
     # A budget reported alone keeps the tie-break draw of the full comparison.
     assert np.array_equal(budget_differences(llm, rag, score, other, budgets=(0.5,))["50%"], res["50%"])
-    counts = ci_counts([{"mean": 0.1, "ci95": [0.05, 0.2]}, {"mean": -0.1, "ci95": [-0.2, -0.01]},
-                        {"mean": 0.01, "ci95": [-0.02, 0.03]}])
+    counts = ci_counts(
+        [
+            {"mean": 0.1, "ci95": [0.05, 0.2]},
+            {"mean": -0.1, "ci95": [-0.2, -0.01]},
+            {"mean": 0.01, "ci95": [-0.02, 0.03]},
+        ]
+    )
     assert counts == {"point_above_zero": 2, "ci_above_zero": 1, "ci_below_zero": 1, "of": 3}
 
 
@@ -77,7 +82,7 @@ def test_calibration_study(toy):
 
 def test_seed_summary(toy):
     llm, rag, score = toy
-    scores = {1: score, 2: score[::-1].copy(), 3: score ** 2}
+    scores = {1: score, 2: score[::-1].copy(), 3: score**2}
     taus = {1: 0.5, 2: 0.5, 3: 0.3}
     r = seed_summary(llm, rag, scores, taus)
     gains = [frozen_gain(llm, rag, scores[s], taus[s]) for s in scores]
@@ -90,8 +95,9 @@ def test_generator_transfer_study(toy):
     llm, rag, score = toy
     scores = {"benerag": score, "fc": score[::-1].copy(), "qb": np.sort(score)}
     targets = [Instance("t1", llm, rag, scores), Instance("t2", rag, llm, scores)]
-    res = generator_transfer_study(Instance("source", llm, rag, {"benerag": score}), targets, 0.5, n_cal=100,
-                                   n_splits=2)
+    res = generator_transfer_study(
+        Instance("source", llm, rag, {"benerag": score}), targets, 0.5, n_cal=100, n_splits=2
+    )
     assert res["instances"] == ["source", "t1", "t2"] and set(res["frozen"]) == {"source", "t1", "t2"}
     assert set(res["recalibration"]) == set(res["headroom"]) == {"t1", "t2"}
     assert set(res["budgets"]["t1"]["benerag - qb"]) == {"50%"}

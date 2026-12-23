@@ -36,8 +36,11 @@ def main() -> None:
     if len(records) != len(questions):
         raise SystemExit(f"{len(records)} Rowen records for {len(questions)} questions")
     measured_in, measured_out = rowen.measured_overhead([records[q] for q in questions["qid"]])
-    report = {"rowen_in_measured_all": measured_in, "rowen_out_measured_all": measured_out,
-              "n_measured": len(questions)}
+    report = {
+        "rowen_in_measured_all": measured_in,
+        "rowen_out_measured_all": measured_out,
+        "n_measured": len(questions),
+    }
     write_json(args.out, report)
     print(report)
 

@@ -54,15 +54,28 @@ class Decoding:
 
     def generate_kwargs(self) -> dict[str, object]:
         """Keyword arguments for ``model.generate`` (unset sampling fields are omitted)."""
-        names = ("do_sample", "temperature", "top_p", "top_k", "num_return_sequences", "max_new_tokens",
-                 "repetition_penalty")
+        names = (
+            "do_sample",
+            "temperature",
+            "top_p",
+            "top_k",
+            "num_return_sequences",
+            "max_new_tokens",
+            "repetition_penalty",
+        )
         return {n: getattr(self, n) for n in names if getattr(self, n) is not None}
 
 
 def sampled(k: int) -> Decoding:
     """No-retrieval sampling of ``k`` answers."""
-    return Decoding(do_sample=True, temperature=TEMPERATURE, top_p=TOP_P, top_k=TOP_K, num_return_sequences=k,
-                    max_new_tokens=SAMPLED_MAX_NEW_TOKENS)
+    return Decoding(
+        do_sample=True,
+        temperature=TEMPERATURE,
+        top_p=TOP_P,
+        top_k=TOP_K,
+        num_return_sequences=k,
+        max_new_tokens=SAMPLED_MAX_NEW_TOKENS,
+    )
 
 
 CONFIDENCE_DECODING = Decoding(do_sample=False, max_new_tokens=8)
@@ -93,14 +106,28 @@ class GeneratorSpec:
 
 
 GENERATORS: dict[str, GeneratorSpec] = {
-    "qwen35_9b": GeneratorSpec("Qwen/Qwen3.5-9B", revision="c202236235762e1c871ad0ccb60c8ee5ba337b9a", k_samples=5,
-                               seeding="chunk", chat_template_kwargs={"enable_thinking": False}, eos_tokens=QWEN3_EOS),
-    "qwen25_7b": GeneratorSpec("Qwen/Qwen2.5-7B-Instruct", revision="a09a35458c702b33eeacc393d103063234e8bc28",
-                               k_samples=5, seeding="chunk", eos_tokens=QWEN3_EOS),
+    "qwen35_9b": GeneratorSpec(
+        "Qwen/Qwen3.5-9B",
+        revision="c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        k_samples=5,
+        seeding="chunk",
+        chat_template_kwargs={"enable_thinking": False},
+        eos_tokens=QWEN3_EOS,
+    ),
+    "qwen25_7b": GeneratorSpec(
+        "Qwen/Qwen2.5-7B-Instruct",
+        revision="a09a35458c702b33eeacc393d103063234e8bc28",
+        k_samples=5,
+        seeding="chunk",
+        eos_tokens=QWEN3_EOS,
+    ),
     "llama": GeneratorSpec("meta-llama/Llama-3.1-8B-Instruct", revision="0e9e39f249a16976918f6564b8830bc894c89659"),
     "phi": GeneratorSpec("microsoft/Phi-3.5-mini-instruct", revision="2fe192450127e6a83f7441aef6e3ca586c338b77"),
-    "exaone": GeneratorSpec("LGAI-EXAONE/EXAONE-3.5-2.4B-Instruct", revision="ccce25bd39c141fe053e0bc75818a8f5fe962802",
-                            trust_remote_code=True),
+    "exaone": GeneratorSpec(
+        "LGAI-EXAONE/EXAONE-3.5-2.4B-Instruct",
+        revision="ccce25bd39c141fe053e0bc75818a8f5fe962802",
+        trust_remote_code=True,
+    ),
     "gpt41": GeneratorSpec("gpt-4.1", backend="openai"),
     "claude": GeneratorSpec("claude-sonnet-4-5", backend="anthropic"),
 }

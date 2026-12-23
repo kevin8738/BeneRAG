@@ -5,12 +5,24 @@ from benerag.generation.settings import BRANCH_GENERATORS, GENERATORS, QWEN3_EOS
 def test_source_decoding_matches_the_reported_protocol():
     spec = GENERATORS["qwen35_9b"]
     assert spec.decoding("llm").generate_kwargs() == {
-        "do_sample": True, "temperature": 0.8, "top_p": 0.95, "top_k": 20, "num_return_sequences": 5,
-        "max_new_tokens": 64, "repetition_penalty": 1.05}
-    assert spec.decoding("conf").generate_kwargs() == {"do_sample": False, "max_new_tokens": 8,
-                                                        "repetition_penalty": 1.05}
-    assert spec.decoding("rag").generate_kwargs() == {"do_sample": False, "max_new_tokens": 64,
-                                                       "repetition_penalty": 1.05}
+        "do_sample": True,
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "top_k": 20,
+        "num_return_sequences": 5,
+        "max_new_tokens": 64,
+        "repetition_penalty": 1.05,
+    }
+    assert spec.decoding("conf").generate_kwargs() == {
+        "do_sample": False,
+        "max_new_tokens": 8,
+        "repetition_penalty": 1.05,
+    }
+    assert spec.decoding("rag").generate_kwargs() == {
+        "do_sample": False,
+        "max_new_tokens": 64,
+        "repetition_penalty": 1.05,
+    }
     assert spec.chat_template_kwargs == {"enable_thinking": False}
     assert spec.revision == "c202236235762e1c871ad0ccb60c8ee5ba337b9a" and spec.seeding == "chunk"
     assert set(source_settings_check()) == {"llm", "conf", "rag"}

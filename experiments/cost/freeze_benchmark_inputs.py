@@ -43,8 +43,12 @@ ROUTER_INPUTS = {"benerag": "full", "qb": "question"}
 
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--branches", type=Path, default=merged_branch_outputs_path(),
-                    help="question source (qid, question, gold_answers); its row order defines the selection")
+    ap.add_argument(
+        "--branches",
+        type=Path,
+        default=merged_branch_outputs_path(),
+        help="question source (qid, question, gold_answers); its row order defines the selection",
+    )
     ap.add_argument("--split", type=Path, default=canonical_split_path())
     ap.add_argument("--frame", type=Path, default=canonical_frame_path())
     ap.add_argument("--corpus", type=Path, default=shared_corpus_dir())
@@ -72,17 +76,28 @@ def question_pools(args: argparse.Namespace) -> list[tuple[str, str, pd.DataFram
     in_shared = {name: set(part["qid"]) for name, part in shared.groupby("split")}
     test, test_warm = protocol.select_test_questions(source, in_split["test"], in_shared["test"])
     val, val_warm = protocol.select_validation_questions(source, in_frame["val"], in_shared["val"])
-    return [("test", "measured", test), ("test", "warmup", test_warm), ("val", "measured", val),
-            ("val", "warmup", val_warm)]
+    return [
+        ("test", "measured", test),
+        ("test", "warmup", test_warm),
+        ("val", "measured", val),
+        ("val", "warmup", val_warm),
+    ]
 
 
 def write_questions(pools: list[tuple[str, str, pd.DataFrame]], out: Path) -> None:
     questions, golds = [], []
     for pool, role, rows in pools:
         for i, row in enumerate(rows.itertuples(index=False)):
-            questions.append({"pool": pool, "role": role, "index": i, "qid": str(row.qid), "question": str(row.question)})
-            golds.append({"qid": str(row.qid), "pool": pool,
-                          "gold_answers": [str(g) for g in parse_gold_answers(row.gold_answers)]})
+            questions.append(
+                {"pool": pool, "role": role, "index": i, "qid": str(row.qid), "question": str(row.question)}
+            )
+            golds.append(
+                {
+                    "qid": str(row.qid),
+                    "pool": pool,
+                    "gold_answers": [str(g) for g in parse_gold_answers(row.gold_answers)],
+                }
+            )
     write_jsonl(out / "questions.jsonl", questions)
     write_jsonl(out / "golds.jsonl", golds)
 
@@ -91,22 +106,35 @@ def router_check(checkpoint: Path, texts: list[str], stored: np.ndarray) -> dict
     """Re-score validation texts on CPU and compare with the stored validation scores."""
     router = TextRouter(checkpoint, "cpu", tau=0.0)
     diff = np.abs(np.array([router.score(t) for t in texts]) - stored)
-    return {"rows": len(texts), "max_abs_diff": float(diff.max()), "tol": CHECK_TOL, "pass": bool(diff.max() <= CHECK_TOL)}
+    return {
+        "rows": len(texts),
+        "max_abs_diff": float(diff.max()),
+        "tol": CHECK_TOL,
+        "pass": bool(diff.max() <= CHECK_TOL),
+    }
 
 
 def operating_points(args: argparse.Namespace) -> dict:
     """Paper-rule thresholds of the BeneRAG and Q-B routers on the canonical validation split."""
     val = read_table(args.frame, columns=["qid", "split", "text", "llm_f1", "rag_f1"])
     val = val[val["split"].eq("val")].reset_index(drop=True)
-    picks = np.random.default_rng(CHECK_SEED).choice(len(val), args.check_rows, replace=False) if args.check_rows else []
+    picks = (
+        np.random.default_rng(CHECK_SEED).choice(len(val), args.check_rows, replace=False) if args.check_rows else []
+    )
     points = {}
-    for name, checkpoint, scores_path in (("benerag", args.benerag_checkpoint, args.benerag_val_scores),
-                                          ("qb", args.qb_checkpoint, args.qb_val_scores)):
+    for name, checkpoint, scores_path in (
+        ("benerag", args.benerag_checkpoint, args.benerag_val_scores),
+        ("qb", args.qb_checkpoint, args.qb_val_scores),
+    ):
         scores = read_scores(scores_path, val["qid"])
         point = protocol.paper_threshold(scores, val["llm_f1"].to_numpy(float), val["rag_f1"].to_numpy(float))
-        point.update(checkpoint=str(checkpoint), checkpoint_sha256=sha256_file(checkpoint),
-                     val_scores=str(scores_path), val_scores_sha256=sha256_file(scores_path),
-                     router_input=ROUTER_INPUTS[name])
+        point.update(
+            checkpoint=str(checkpoint),
+            checkpoint_sha256=sha256_file(checkpoint),
+            val_scores=str(scores_path),
+            val_scores_sha256=sha256_file(scores_path),
+            router_input=ROUTER_INPUTS[name],
+        )
         if len(picks):
             texts = restrict_texts(val["text"].to_numpy()[picks].tolist(), ROUTER_INPUTS[name])
             point["cpu_check"] = router_check(checkpoint, texts, scores[picks])
@@ -115,12 +143,20 @@ def operating_points(args: argparse.Namespace) -> dict:
 
 
 def methods_config(args: argparse.Namespace) -> dict:
-    return {"adaptive_rag": {"checkpoint": str(args.adaptive_rag_checkpoint), "tau": args.adaptive_rag_tau,
-                             "checkpoint_sha256": protocol.checkpoint_sha256(args.adaptive_rag_checkpoint)},
-            "skr": {"checkpoint": str(args.skr_checkpoint), "tau": args.skr_tau,
-                    "checkpoint_sha256": protocol.checkpoint_sha256(args.skr_checkpoint)},
-            # SeaKR: fixed delta = -6 at the middle hidden state (text layers // 2, chosen when the model is loaded).
-            "seakr": {"delta": UNCERTAINTY_DELTA, "layer_index": None}}
+    return {
+        "adaptive_rag": {
+            "checkpoint": str(args.adaptive_rag_checkpoint),
+            "tau": args.adaptive_rag_tau,
+            "checkpoint_sha256": protocol.checkpoint_sha256(args.adaptive_rag_checkpoint),
+        },
+        "skr": {
+            "checkpoint": str(args.skr_checkpoint),
+            "tau": args.skr_tau,
+            "checkpoint_sha256": protocol.checkpoint_sha256(args.skr_checkpoint),
+        },
+        # SeaKR: fixed delta = -6 at the middle hidden state (text layers // 2, chosen when the model is loaded).
+        "seakr": {"delta": UNCERTAINTY_DELTA, "layer_index": None},
+    }
 
 
 def main() -> None:

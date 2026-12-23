@@ -38,13 +38,21 @@ class BaselineResult:
 
 def per_question_f1(decisions: np.ndarray, outcomes: pd.DataFrame | Mapping[str, ArrayLike]) -> np.ndarray:
     """Per-question F1 a policy serves: rag_f1 where it retrieves, llm_f1 otherwise."""
-    return served(decisions, np.asarray(outcomes["llm_f1"], dtype=float),
-                  np.asarray(outcomes["rag_f1"], dtype=float)).astype(float)
+    return served(
+        decisions, np.asarray(outcomes["llm_f1"], dtype=float), np.asarray(outcomes["rag_f1"], dtype=float)
+    ).astype(float)
 
 
-def evaluate_rule(name: str, rule: DecisionRule, test_scores: ArrayLike, test: pd.DataFrame,
-                  val_scores: ArrayLike | None = None, val: pd.DataFrame | None = None,
-                  outcomes: Mapping[str, ArrayLike] | None = None, alpha: float = UTILITY_ALPHA) -> BaselineResult:
+def evaluate_rule(
+    name: str,
+    rule: DecisionRule,
+    test_scores: ArrayLike,
+    test: pd.DataFrame,
+    val_scores: ArrayLike | None = None,
+    val: pd.DataFrame | None = None,
+    outcomes: Mapping[str, ArrayLike] | None = None,
+    alpha: float = UTILITY_ALPHA,
+) -> BaselineResult:
     """Threshold (fixed or validation-selected) and decisions of a baseline.
 
     ``outcomes`` overrides the branch outcomes of ``test`` (Self-RAG is scored on its own answers).
@@ -59,12 +67,17 @@ def utility_terms(served_f1: np.ndarray, decisions: np.ndarray, alpha: float = U
     return served_f1 - alpha * np.asarray(decisions, dtype=bool)
 
 
-def gain_columns(reference: BaselineResult, other: BaselineResult, label: str,
-                 alpha: float = UTILITY_ALPHA) -> dict[str, np.ndarray]:
+def gain_columns(
+    reference: BaselineResult, other: BaselineResult, label: str, alpha: float = UTILITY_ALPHA
+) -> dict[str, np.ndarray]:
     """Per-question F1 and U_call differences reference - other."""
-    return {f"{label} F1": reference.served_f1 - other.served_f1,
-            f"{label} U": (utility_terms(reference.served_f1, reference.decisions, alpha)
-                           - utility_terms(other.served_f1, other.decisions, alpha))}
+    return {
+        f"{label} F1": reference.served_f1 - other.served_f1,
+        f"{label} U": (
+            utility_terms(reference.served_f1, reference.decisions, alpha)
+            - utility_terms(other.served_f1, other.decisions, alpha)
+        ),
+    }
 
 
 def paired_gains(columns: Mapping[str, np.ndarray], mask: np.ndarray | None = None) -> dict[str, dict[str, object]]:

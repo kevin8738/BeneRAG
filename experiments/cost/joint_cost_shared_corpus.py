@@ -55,12 +55,24 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--frame", type=Path, default=canonical_frame_path())
     ap.add_argument("--branches", type=Path, default=merged_branch_outputs_path())
     ap.add_argument("--corpus", type=Path, default=shared_corpus_dir())
-    ap.add_argument("--rag-answers", type=Path, default=protocol_answers_path("shared_corpus"),
-                    help="retrieval answers of the shared-corpus protocol (experiments/protocols/collect_rag_answers.py)")
-    ap.add_argument("--policy", action="append", default=[],
-                    help="NAME=VAL_CSV,TEST_CSV (repeatable; default: BeneRAG retrained on the shared corpus, seed 42)")
-    ap.add_argument("--canonical-cost-table", type=Path, default=cost_dir("token_accounting", "table15.csv"),
-                    help="table15.csv of experiments/cost/token_accounting.py (skipped when missing)")
+    ap.add_argument(
+        "--rag-answers",
+        type=Path,
+        default=protocol_answers_path("shared_corpus"),
+        help="retrieval answers of the shared-corpus protocol (experiments/protocols/collect_rag_answers.py)",
+    )
+    ap.add_argument(
+        "--policy",
+        action="append",
+        default=[],
+        help="NAME=VAL_CSV,TEST_CSV (repeatable; default: BeneRAG retrained on the shared corpus, seed 42)",
+    )
+    ap.add_argument(
+        "--canonical-cost-table",
+        type=Path,
+        default=cost_dir("token_accounting", "table15.csv"),
+        help="table15.csv of experiments/cost/token_accounting.py (skipped when missing)",
+    )
     ap.add_argument("--out", type=Path, default=cost_dir("joint_cost"))
     args = ap.parse_args()
     args.policy = args.policy or [default_policy()]
@@ -101,30 +113,51 @@ def token_rows(test: pd.DataFrame, source: pd.DataFrame, rag: pd.DataFrame, corp
         context = budget_context(passages[ids].tolist(), pack, budget)[0]
         stored = rag.loc[qid, "context"] if "context" in rag else None
         record = accounting.question_tokens(counter, question, answers[:K], rag.loc[qid, "answer"], context)
-        rows.append({"qid": qid, "llm_in": record["llm_in"], "sample_out": [record[f"s{j}_out"] for j in (1, 2, 3)],
-                     "conf_in": record["conf_in"], "rag_in": record["rag_in"], "rag_out": record["rag_out"],
-                     "context_matches_generation": None if not isinstance(stored, str) else stored == context})
+        rows.append(
+            {
+                "qid": qid,
+                "llm_in": record["llm_in"],
+                "sample_out": [record[f"s{j}_out"] for j in (1, 2, 3)],
+                "conf_in": record["conf_in"],
+                "rag_in": record["rag_in"],
+                "rag_out": record["rag_out"],
+                "context_matches_generation": None if not isinstance(stored, str) else stored == context,
+            }
+        )
     return pd.DataFrame(rows)
 
 
 def shared_components(tokens: pd.DataFrame) -> accounting.ComponentMeans:
     """Component means of the shared-corpus calls (K=3 samples, 8-token confidence bound)."""
     samples = np.array(tokens["sample_out"].tolist()).mean(axis=0).tolist()
-    return accounting.ComponentMeans(llm_in=float(tokens["llm_in"].mean()), sample_out=tuple(samples),
-                                     conf_in=float(tokens["conf_in"].mean()),
-                                     conf_out=float(accounting.CONFIDENCE_OUTPUT_BOUND),
-                                     rag_in=float(tokens["rag_in"].mean()), rag_out=float(tokens["rag_out"].mean()))
+    return accounting.ComponentMeans(
+        llm_in=float(tokens["llm_in"].mean()),
+        sample_out=tuple(samples),
+        conf_in=float(tokens["conf_in"].mean()),
+        conf_out=float(accounting.CONFIDENCE_OUTPUT_BOUND),
+        rag_in=float(tokens["rag_in"].mean()),
+        rag_out=float(tokens["rag_out"].mean()),
+    )
 
 
-def comparison_row(method: str, f1: float, rr: float, tokens_in: float, tokens_out: float,
-                   tau: float | None = None) -> dict:
-    return {"setting": "shared corpus", "method": method, "F1": f1, "RR": rr, "threshold": tau,
-            "input_tokens": tokens_in, "output_tokens": tokens_out,
-            "gen_cost": accounting.generation_cost(tokens_in, tokens_out)}
+def comparison_row(
+    method: str, f1: float, rr: float, tokens_in: float, tokens_out: float, tau: float | None = None
+) -> dict:
+    return {
+        "setting": "shared corpus",
+        "method": method,
+        "F1": f1,
+        "RR": rr,
+        "threshold": tau,
+        "input_tokens": tokens_in,
+        "output_tokens": tokens_out,
+        "gen_cost": accounting.generation_cost(tokens_in, tokens_out),
+    }
 
 
-def evaluate_policy(name: str, files: str, val: pd.DataFrame, test: pd.DataFrame,
-                    c: accounting.ComponentMeans) -> tuple[dict, dict]:
+def evaluate_policy(
+    name: str, files: str, val: pd.DataFrame, test: pd.DataFrame, c: accounting.ComponentMeans
+) -> tuple[dict, dict]:
     """Comparison row and break-even record (Eq. (G.1)) of one router."""
     val_path, test_path = files.split(",")
     val_scores, test_scores = read_scores(val_path, val["qid"]), read_scores(test_path, test["qid"])
@@ -134,8 +167,15 @@ def evaluate_policy(name: str, files: str, val: pd.DataFrame, test: pd.DataFrame
     tokens_in, tokens_out = break_even.policy_tokens(c, rr, K)
     row = comparison_row(name, f1, rr, tokens_in, tokens_out, tau)
     result = break_even.BreakEven(row["gen_cost"], break_even.rag_generation_cost(c), rr)
-    record = {"method": name, "tau": tau, "F1": f1, "RR": rr, "H_overhead": result.fixed_overhead,
-              "G_rag_generation": result.cost_rag, "break_even_retrieval_cost": result.charge}
+    record = {
+        "method": name,
+        "tau": tau,
+        "F1": f1,
+        "RR": rr,
+        "H_overhead": result.fixed_overhead,
+        "G_rag_generation": result.cost_rag,
+        "break_even_retrieval_cost": result.charge,
+    }
     return row, record
 
 
@@ -144,14 +184,22 @@ def canonical_break_even(path: Path) -> dict:
     table = pd.read_csv(path).set_index("method")
     benerag, rag = table.loc["BeneRAG (K=3)"], table.loc["Always RAG"]
     result = break_even.BreakEven(float(benerag["gen_cost"]), float(rag["gen_cost"]), float(benerag["rr"]))
-    return {"method": "BeneRAG (K=3)", "rr": result.rr, "cost_policy": result.cost_policy,
-            "cost_rag": result.cost_rag, "break_even_retrieval_cost": result.charge}
+    return {
+        "method": "BeneRAG (K=3)",
+        "rr": result.rr,
+        "cost_policy": result.cost_policy,
+        "cost_rag": result.cost_rag,
+        "break_even_retrieval_cost": result.charge,
+    }
 
 
 def main() -> None:
     args = parse_args()
-    source = read_table(args.branches, columns=["qid", "question", "llm_answers", "gold_answers"],
-                        keep_default_na=False).drop_duplicates("qid").set_index("qid")
+    source = (
+        read_table(args.branches, columns=["qid", "question", "llm_answers", "gold_answers"], keep_default_na=False)
+        .drop_duplicates("qid")
+        .set_index("qid")
+    )
     all_shared = read_table(args.frame, columns=["qid", "dataset", "split"])
     all_shared = all_shared[all_shared["dataset"].eq(SHARED_DATASET)]
     n_train = int(all_shared["split"].eq("train").sum())
@@ -174,15 +222,23 @@ def main() -> None:
     h, g = break_even.observation_cost(c, K), break_even.rag_generation_cost(c)
     checked = tokens["context_matches_generation"].dropna()
     analysis = {
-        "n": int(len(test)), "components": c.as_dict(), "policies": policies,
+        "n": int(len(test)),
+        "components": c.as_dict(),
+        "policies": policies,
         "contexts_differing_from_generation": int((~checked.astype(bool)).sum()) if len(checked) else None,
         "offline_supervision": {
             "definition": "n_train(shared corpus) x (fixed observation cost H + Always RAG generation G), "
-                          "shared-corpus means, output-token-equivalent units",
-            "n_train_shared_corpus": n_train, "H": h, "G": g,
-            "total_output_token_equivalents": break_even.offline_supervision_cost(n_train, c, K)},
-        "inputs": {"rag_answers": args.rag_answers.name, "rag_answers_sha256": sha256_file(args.rag_answers),
-                   "policies": [spec.split("=", 1)[0] for spec in args.policy]},
+            "shared-corpus means, output-token-equivalent units",
+            "n_train_shared_corpus": n_train,
+            "H": h,
+            "G": g,
+            "total_output_token_equivalents": break_even.offline_supervision_cost(n_train, c, K),
+        },
+        "inputs": {
+            "rag_answers": args.rag_answers.name,
+            "rag_answers_sha256": sha256_file(args.rag_answers),
+            "policies": [spec.split("=", 1)[0] for spec in args.policy],
+        },
     }
     if args.canonical_cost_table and args.canonical_cost_table.exists():
         analysis["canonical_break_even"] = canonical_break_even(args.canonical_cost_table)

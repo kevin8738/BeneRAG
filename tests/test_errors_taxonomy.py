@@ -29,15 +29,31 @@ def _items():
         {**base, "qid": "harm_conf", "samples": ["Paris"] * 5, "y0": 1.0, "y1": 0.0, "a1": "rome"},
         {**base, "qid": "harm_reas", "samples": ["Paris"] * 5, "y0": 1.0, "y1": 0.0, "a1": "nice"},
         {**base, "qid": "miss_know", "samples": ["oslo"] * 5, "y0": 0.0, "y1": 1.0, "a1": "paris"},
-        {**base, "qid": "miss_recall", "samples": ["oslo", "bern", "oslo", "paris", "x"], "y0": 0.0, "y1": 1.0,
-         "a1": "paris"},
+        {
+            **base,
+            "qid": "miss_recall",
+            "samples": ["oslo", "bern", "oslo", "paris", "x"],
+            "y0": 0.0,
+            "y1": 1.0,
+            "a1": "paris",
+        },
     ]
 
 
-CONTEXTS = {"harm_expr": "paris", "harm_poor": "lyon", "harm_conf": "paris rome", "harm_reas": "paris",
-            "miss_know": "paris", "miss_recall": "paris"}
-PROVENANCE = {"harm_expr": [(True, "paris")], "harm_poor": [(True, "lyon")],
-              "harm_conf": [(True, "paris"), (False, "rome")], "harm_reas": [(True, "paris")]}
+CONTEXTS = {
+    "harm_expr": "paris",
+    "harm_poor": "lyon",
+    "harm_conf": "paris rome",
+    "harm_reas": "paris",
+    "miss_know": "paris",
+    "miss_recall": "paris",
+}
+PROVENANCE = {
+    "harm_expr": [(True, "paris")],
+    "harm_poor": [(True, "lyon")],
+    "harm_conf": [(True, "paris"), (False, "rome")],
+    "harm_reas": [(True, "paris")],
+}
 
 
 def test_case_rows_and_rule_order():
@@ -57,26 +73,45 @@ def test_contributions_partition_the_total_difference():
     rng = np.random.default_rng(3)
     n = 200
     y0, y1 = rng.choice([0.0, 0.5, 1.0], n), rng.choice([0.0, 0.03, 0.5, 1.0], n)
-    cases = pd.DataFrame({"qid": [f"q{i}" for i in range(n)], "dataset": rng.choice(["a", "b"], n), "y0": y0,
-                          "y1": y1, "a0": "x", "a1": "y", "n_samples_correct": rng.integers(0, 6, n),
-                          "n_correct_first3": 0, "ctx_has_gold": rng.random(n) > 0.5, "artifact_proxy": rng.random(n) > 0.8,
-                          "a1_short_answer": False})
+    cases = pd.DataFrame(
+        {
+            "qid": [f"q{i}" for i in range(n)],
+            "dataset": rng.choice(["a", "b"], n),
+            "y0": y0,
+            "y1": y1,
+            "a0": "x",
+            "a1": "y",
+            "n_samples_correct": rng.integers(0, 6, n),
+            "n_correct_first3": 0,
+            "ctx_has_gold": rng.random(n) > 0.5,
+            "artifact_proxy": rng.random(n) > 0.8,
+            "a1_short_answer": False,
+        }
+    )
     provenance = {q: [(True, "z")] for q in cases.qid}
     result, out = taxonomy(cases, provenance, rng.random(n) > 0.5, rng.random(n))
     contributions = dict(zip([r[0] for r in EXACT_ROWS], exact_contributions(out), strict=True))
-    parts = (contributions["Missed subtotal"] + contributions["Harmful subtotal"]
-             + contributions["Sub-margin skip term"])
+    parts = contributions["Missed subtotal"] + contributions["Harmful subtotal"] + contributions["Sub-margin skip term"]
     assert abs(parts - contributions["Total dF1"]) < 1e-12
     assert abs(contributions["Sub-margin skip term"] - result["sub_margin_exact"]) < 1e-15
     assert isinstance(largest_positive_contribution(result), str)
 
 
 def test_assign_categories_splits_missing_knowledge_by_alias():
-    arrays = CaseArrays(y0=np.zeros(2), y1=np.ones(2), gold_ctx=np.array([True, False]), short=np.zeros(2, bool),
-                        n_correct=np.zeros(2, int), follows=np.zeros(2, bool), artifact=np.zeros(2, bool))
+    arrays = CaseArrays(
+        y0=np.zeros(2),
+        y1=np.ones(2),
+        gold_ctx=np.array([True, False]),
+        short=np.zeros(2, bool),
+        n_correct=np.zeros(2, int),
+        follows=np.zeros(2, bool),
+        artifact=np.zeros(2, bool),
+    )
     labels = assign_categories(arrays)
-    assert labels["missed_fine"].tolist() == ["missing_knowledge_alias_in_context",
-                                              "missing_knowledge_alias_not_in_context"]
+    assert labels["missed_fine"].tolist() == [
+        "missing_knowledge_alias_in_context",
+        "missing_knowledge_alias_not_in_context",
+    ]
 
 
 def test_document_chunks_paragraphs_and_windows():

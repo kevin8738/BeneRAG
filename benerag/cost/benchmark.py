@@ -83,9 +83,11 @@ def call_record(stage: str, count: int, input_tokens: int, output_tokens: int) -
 
 def token_totals(calls: Sequence[dict], input_weight: float = INPUT_WEIGHT) -> dict[str, float]:
     """Summed input and output tokens and the C_tok of a list of call records."""
-    return {"input_tokens": sum(c["input_tokens"] for c in calls),
-            "output_tokens": sum(c["output_tokens"] for c in calls),
-            "c_tok": sum(input_weight * c["input_tokens"] + c["output_tokens"] for c in calls)}
+    return {
+        "input_tokens": sum(c["input_tokens"] for c in calls),
+        "output_tokens": sum(c["output_tokens"] for c in calls),
+        "c_tok": sum(input_weight * c["input_tokens"] + c["output_tokens"] for c in calls),
+    }
 
 
 Pipeline = Callable[[object, int, str, Execution], None]
@@ -101,8 +103,9 @@ def timed_execution(system, pipeline: Pipeline, index: int, question: str) -> tu
     return execution, time.perf_counter() - started
 
 
-def execute_with_retry(system, pipeline: Pipeline, index: int, question: str) -> tuple[Execution, float, str | None,
-                                                                                         int]:
+def execute_with_retry(
+    system, pipeline: Pipeline, index: int, question: str
+) -> tuple[Execution, float, str | None, int]:
     """Timed execution retried once; returns the execution, latency, last error and attempts."""
     error = None
     for attempt in range(1, ATTEMPTS + 1):
@@ -123,14 +126,38 @@ class RunMeta:
     pool: str
 
 
-def make_record(meta: RunMeta, qid: str, index: int, method: str, position: int, execution: Execution,
-                latency: float, error: str | None, attempts: int) -> dict:
+def make_record(
+    meta: RunMeta,
+    qid: str,
+    index: int,
+    method: str,
+    position: int,
+    execution: Execution,
+    latency: float,
+    error: str | None,
+    attempts: int,
+) -> dict:
     """One ``e2e.jsonl`` record."""
-    return {"run_id": meta.run_id, "rep": meta.rep, "pool": meta.pool, "qid": qid, "index": index, "method": method,
-            "order_position": position, "answer": execution.answer, "did_retrieve": bool(execution.retrieve),
-            "score": execution.score, "latency_s": latency, "stages_s": execution.clock.stages,
-            "calls": execution.calls, **token_totals(execution.calls), "info": execution.info, "error": error,
-            "attempts": attempts, "time": time.strftime("%H:%M:%S")}
+    return {
+        "run_id": meta.run_id,
+        "rep": meta.rep,
+        "pool": meta.pool,
+        "qid": qid,
+        "index": index,
+        "method": method,
+        "order_position": position,
+        "answer": execution.answer,
+        "did_retrieve": bool(execution.retrieve),
+        "score": execution.score,
+        "latency_s": latency,
+        "stages_s": execution.clock.stages,
+        "calls": execution.calls,
+        **token_totals(execution.calls),
+        "info": execution.info,
+        "error": error,
+        "attempts": attempts,
+        "time": time.strftime("%H:%M:%S"),
+    }
 
 
 def completed_pairs(path: Path) -> set[tuple[str, str]]:
@@ -145,8 +172,16 @@ def warm_up(system, pipelines: dict[str, Pipeline], methods: Sequence[str], ques
             timed_execution(system, pipelines[method], WARMUP_INDEX + w, question)
 
 
-def run_benchmark(system, pipelines: dict[str, Pipeline], methods: Sequence[str], measured: Sequence[tuple[str, str]],
-                  warmup: Sequence[str], out_path: Path, meta: RunMeta, progress_every: int = 25) -> None:
+def run_benchmark(
+    system,
+    pipelines: dict[str, Pipeline],
+    methods: Sequence[str],
+    measured: Sequence[tuple[str, str]],
+    warmup: Sequence[str],
+    out_path: Path,
+    meta: RunMeta,
+    progress_every: int = 25,
+) -> None:
     """Warm up, then execute every method on every measured (qid, question) in rotated order, appending records."""
     done = completed_pairs(out_path)
     warm_up(system, pipelines, methods, warmup)

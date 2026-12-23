@@ -28,16 +28,24 @@ def main() -> None:
     args = ap.parse_args()
     val, test = load_split(args.frame, "val"), load_split(args.frame, "test")
     registry, stem = registry_from_args(args), run_stem("benerag")
-    result = per_dataset_threshold(registry.scores(stem, "val", val["qid"]), registry.scores(stem, "test", test["qid"]),
-                                   val, test)
+    result = per_dataset_threshold(
+        registry.scores(stem, "val", val["qid"]), registry.scores(stem, "test", test["qid"]), val, test
+    )
     d, u = result["dF1"], result["dU_call"]
-    lines = [f"{stem}: tau pooled {result['tau_pooled']:.2f}, per dataset "
-             + " / ".join(f"{result['tau_dataset'][ds]:.2f}" for ds in SOURCE_DATASETS)
-             + f" (SQuAD / HotpotQA / AdversarialQA); RR {result['RR_pooled']:.4f} vs {result['RR_dataset']:.4f}.",
-             f"dF1 {d['mean']:+.4f} [{d['ci95'][0]:+.4f}, {d['ci95'][1]:+.4f}]; "
-             f"dU_call {u['mean']:+.4f} [{u['ci95'][0]:+.4f}, {u['ci95'][1]:+.4f}]."]
-    write_result(args.out_dir, "per_dataset_threshold", {"router": stem, **result}, "Dataset-specific threshold diagnostic",
-                 lines)
+    lines = [
+        f"{stem}: tau pooled {result['tau_pooled']:.2f}, per dataset "
+        + " / ".join(f"{result['tau_dataset'][ds]:.2f}" for ds in SOURCE_DATASETS)
+        + f" (SQuAD / HotpotQA / AdversarialQA); RR {result['RR_pooled']:.4f} vs {result['RR_dataset']:.4f}.",
+        f"dF1 {d['mean']:+.4f} [{d['ci95'][0]:+.4f}, {d['ci95'][1]:+.4f}]; "
+        f"dU_call {u['mean']:+.4f} [{u['ci95'][0]:+.4f}, {u['ci95'][1]:+.4f}].",
+    ]
+    write_result(
+        args.out_dir,
+        "per_dataset_threshold",
+        {"router": stem, **result},
+        "Dataset-specific threshold diagnostic",
+        lines,
+    )
 
 
 if __name__ == "__main__":

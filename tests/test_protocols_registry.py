@@ -5,8 +5,16 @@ from benerag.protocols.registry import PROTOCOLS, RETRIEVAL_SENSITIVITY_CONFIGS,
 
 
 def test_registry_names_and_lookup():
-    assert set(PROTOCOLS) == {"clean", "ratio_1to1", "ratio_1to2", "context_2000", "partial_evidence",
-                              "retrieval_sensitivity", "shared_corpus", "bge_pool"}
+    assert set(PROTOCOLS) == {
+        "clean",
+        "ratio_1to1",
+        "ratio_1to2",
+        "context_2000",
+        "partial_evidence",
+        "retrieval_sensitivity",
+        "shared_corpus",
+        "bge_pool",
+    }
     assert get_protocol("clean").name == "clean"
     with pytest.raises(KeyError):
         get_protocol("unknown")

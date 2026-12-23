@@ -29,8 +29,12 @@ from benerag.router.frame import canonical_qids
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--corpus", type=Path, default=source_questions_path(),
-                    help="CSV with qid, dataset, question, source_document for every corpus row")
+    ap.add_argument(
+        "--corpus",
+        type=Path,
+        default=source_questions_path(),
+        help="CSV with qid, dataset, question, source_document for every corpus row",
+    )
     ap.add_argument("--contexts", type=Path, default=distractor_contexts_path())
     ap.add_argument("--split", type=Path, default=canonical_split_path())
     ap.add_argument("--out", type=Path, default=errors_dir("chunk_provenance.jsonl"))

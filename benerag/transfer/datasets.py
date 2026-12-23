@@ -50,8 +50,13 @@ def subset_masks(qids: Sequence[str], development_qids: set[str]) -> dict[str, n
     return {"heldout": ~in_development, "development": in_development, "all": np.ones(len(qids), dtype=bool)}
 
 
-def evaluate_population(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: Mapping[str, ArrayLike],
-                        taus: Mapping[str, float], alpha: float = UTILITY_ALPHA) -> dict[str, object]:
+def evaluate_population(
+    llm_f1: ArrayLike,
+    rag_f1: ArrayLike,
+    scores: Mapping[str, ArrayLike],
+    taus: Mapping[str, float],
+    alpha: float = UTILITY_ALPHA,
+) -> dict[str, object]:
     """All dataset-transfer quantities of a reported population."""
     llm, rag = np.asarray(llm_f1, dtype=float), np.asarray(rag_f1, dtype=float)
     out: dict[str, object] = {"n": len(llm), "Always LLM": float(llm.mean()), "Always RAG": float(rag.mean())}
@@ -59,10 +64,14 @@ def evaluate_population(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: Mapping[st
     served = {name: np.where(decisions, rag, llm) for name, decisions in use.items()}
     for name in use:
         out[name] = {"F1": float(served[name].mean()), "RR": float(use[name].mean())}
-    out[PRIMARY].update({"AUROC_benefit": benefit_auroc(benefit_label(llm, rag), scores[PRIMARY]),
-                         "dU_vs_LLM": float((served[PRIMARY] - alpha * use[PRIMARY]).mean() - llm.mean()),
-                         "vs_RAG": paired_difference(served[PRIMARY] - rag),
-                         "vs_LLM": paired_difference(served[PRIMARY] - llm)})
+    out[PRIMARY].update(
+        {
+            "AUROC_benefit": benefit_auroc(benefit_label(llm, rag), scores[PRIMARY]),
+            "dU_vs_LLM": float((served[PRIMARY] - alpha * use[PRIMARY]).mean() - llm.mean()),
+            "vs_RAG": paired_difference(served[PRIMARY] - rag),
+            "vs_LLM": paired_difference(served[PRIMARY] - llm),
+        }
+    )
     out[f"{PRIMARY} minus {FROZEN_CONTROL}"] = paired_difference(served[PRIMARY] - served[FROZEN_CONTROL])
     for other in CONTROLS:
         diffs = budget_differences(llm, rag, scores[PRIMARY], scores[other])
@@ -76,18 +85,30 @@ def exclusion_check(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike, tau
     return {"n": len(llm), "vs_RAG": paired_difference(np.where(invoke(scores, tau), rag, llm) - rag)}
 
 
-def evaluate_dataset(dataset: str, frame: pd.DataFrame, scores: Mapping[str, ArrayLike], taus: Mapping[str, float],
-                     development_qids: set[str]) -> dict[str, dict[str, object]]:
+def evaluate_dataset(
+    dataset: str,
+    frame: pd.DataFrame,
+    scores: Mapping[str, ArrayLike],
+    taus: Mapping[str, float],
+    development_qids: set[str],
+) -> dict[str, dict[str, object]]:
     """The reported population of a dataset frame and, for TriviaQA, the exclusion check (scores in frame order)."""
     llm, rag = frame["llm_f1"].to_numpy(float), frame["rag_f1"].to_numpy(float)
     full = {name: np.asarray(scores[name], dtype=float) for name in ROUTER_COLUMNS}
     masks = subset_masks(frame["qid"].tolist(), development_qids)
     reported = masks[REPORTED_SUBSET[dataset]]
-    out = {REPORTED_SUBSET[dataset]: evaluate_population(llm[reported], rag[reported],
-                                                         {k: v[reported] for k, v in full.items()}, taus)}
+    out = {
+        REPORTED_SUBSET[dataset]: evaluate_population(
+            llm[reported], rag[reported], {k: v[reported] for k, v in full.items()}, taus
+        )
+    }
     if dataset == "triviaqa":
-        out.update({sub: exclusion_check(llm[masks[sub]], rag[masks[sub]], full[PRIMARY][masks[sub]], taus[PRIMARY])
-                    for sub in EXCLUSION_CHECK})
+        out.update(
+            {
+                sub: exclusion_check(llm[masks[sub]], rag[masks[sub]], full[PRIMARY][masks[sub]], taus[PRIMARY])
+                for sub in EXCLUSION_CHECK
+            }
+        )
     return out
 
 
@@ -96,8 +117,16 @@ def table_rows(results: Mapping[str, Mapping[str, Mapping[str, object]]]) -> lis
     rows = []
     for dataset in DATASETS:
         r = results[dataset][REPORTED_SUBSET[dataset]]
-        rows.append({"dataset": DATASET_LABELS[dataset], "n": r["n"], "Always LLM": r["Always LLM"],
-                     "Always RAG": r["Always RAG"], "BeneRAG": r[PRIMARY]["F1"], "RR": r[PRIMARY]["RR"]})
+        rows.append(
+            {
+                "dataset": DATASET_LABELS[dataset],
+                "n": r["n"],
+                "Always LLM": r["Always LLM"],
+                "Always RAG": r["Always RAG"],
+                "BeneRAG": r[PRIMARY]["F1"],
+                "RR": r[PRIMARY]["RR"],
+            }
+        )
     return rows
 
 

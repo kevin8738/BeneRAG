@@ -8,14 +8,30 @@ from benerag.cost import execution_analysis as ea
 def _records(n=40, seed=0):
     rng = np.random.default_rng(seed)
     rows = []
-    for method, rr, base in (("benerag_par", 0.6, 0.7), ("always_rag", 1.0, 0.3), ("qb", 0.65, 0.3),
-                             ("benerag_seq", 0.6, 1.1)):
+    for method, rr, base in (
+        ("benerag_par", 0.6, 0.7),
+        ("always_rag", 1.0, 0.3),
+        ("qb", 0.65, 0.3),
+        ("benerag_seq", 0.6, 1.1),
+    ):
         for i in range(n):
             calls = [{"stage": "x", "n_seq": 1, "input_tokens": 100 + i, "output_tokens": 5}]
-            rows.append({"qid": f"q{i}", "method": method, "answer": "paris" if i % 2 else "rome",
-                         "did_retrieve": bool(rng.random() < rr), "latency_s": base + 0.01 * rng.random(),
-                         "stages_s": {"answer_generation": 0.1}, "calls": calls, "input_tokens": 100 + i,
-                         "output_tokens": 5, "c_tok": 0.25 * (100 + i) + 5, "info": {}, "error": None})
+            rows.append(
+                {
+                    "qid": f"q{i}",
+                    "method": method,
+                    "answer": "paris" if i % 2 else "rome",
+                    "did_retrieve": bool(rng.random() < rr),
+                    "latency_s": base + 0.01 * rng.random(),
+                    "stages_s": {"answer_generation": 0.1},
+                    "calls": calls,
+                    "input_tokens": 100 + i,
+                    "output_tokens": 5,
+                    "c_tok": 0.25 * (100 + i) + 5,
+                    "info": {},
+                    "error": None,
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -51,14 +67,19 @@ def test_paired_difference_mean_and_interval():
 
 
 def test_repetition_summary_and_ratios():
-    reps = {"rep1": {"qb": {"mean_latency_s": 0.30, "F1": 0.5, "RR": 0.6, "mean_c_tok": 100.0}},
-            "rep2": {"qb": {"mean_latency_s": 0.32, "F1": 0.5, "RR": 0.6, "mean_c_tok": 100.0}}}
+    reps = {
+        "rep1": {"qb": {"mean_latency_s": 0.30, "F1": 0.5, "RR": 0.6, "mean_c_tok": 100.0}},
+        "rep2": {"qb": {"mean_latency_s": 0.32, "F1": 0.5, "RR": 0.6, "mean_c_tok": 100.0}},
+    }
     spread = ea.repetition_summary(reps)["qb"]
     assert (spread["min_s"], spread["max_s"], spread["n_reps"]) == (0.30, 0.32, 2)
     assert spread["F1_identical_across_reps"] and spread["mean_c_tok_identical_across_reps"]
-    methods = {"benerag_par": {"mean_latency_s": 0.69, "RR": 0.636, "p50_ms": 640.0, "p95_ms": 1160.0},
-               "qb": {"mean_latency_s": 0.30}, "always_rag": {"mean_latency_s": 0.28},
-               "benerag_seq": {"mean_latency_s": 1.10, "p50_ms": 1000.0, "p95_ms": 1940.0}}
+    methods = {
+        "benerag_par": {"mean_latency_s": 0.69, "RR": 0.636, "p50_ms": 640.0, "p95_ms": 1160.0},
+        "qb": {"mean_latency_s": 0.30},
+        "always_rag": {"mean_latency_s": 0.28},
+        "benerag_seq": {"mean_latency_s": 1.10, "p50_ms": 1000.0, "p95_ms": 1940.0},
+    }
     ratios = ea.latency_ratios(methods)
     assert ratios["benerag_par_over_qb_latency"] == pytest.approx(2.3)
     assert ratios["retrieval_call_reduction_vs_always_rag"] == pytest.approx(0.364)
@@ -66,8 +87,10 @@ def test_repetition_summary_and_ratios():
 
 
 def test_table16_marks_selfrag_token_difference_as_omitted():
-    methods = {m: {"F1": 0.5, "RR": 0.5, "mean_c_tok": 1.0, "mean_latency_s": 1.0, "p50_ms": 1.0, "p95_ms": 1.0}
-               for m in ("benerag_par", "selfrag")}
+    methods = {
+        m: {"F1": 0.5, "RR": 0.5, "mean_c_tok": 1.0, "mean_latency_s": 1.0, "p50_ms": 1.0, "p95_ms": 1.0}
+        for m in ("benerag_par", "selfrag")
+    }
     paired = {"selfrag": {k: {"diff": 0.1, "ci95": [0.0, 0.2]} for k in ("F1", "latency_ms", "c_tok")}}
     text = ea.table16_markdown(methods, paired)
     assert "| Self-RAG | +0.1000 [+0.0000, +0.2000] | +0.1 [+0.0, +0.2] | --- |" in text

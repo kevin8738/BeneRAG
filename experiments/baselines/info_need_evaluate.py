@@ -33,10 +33,19 @@ from benerag.router.frame import load_split
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--frame", type=Path, default=canonical_frame_path())
-    ap.add_argument("--generations", type=Path, default=baselines_dir("info_need"),
-                    help="directory with gen_val.jsonl and gen_test.jsonl")
-    ap.add_argument("--comparator", action="append", default=None, metavar="NAME=STEM",
-                    help="router score stem <stem>_{val,test}.csv (repeatable)")
+    ap.add_argument(
+        "--generations",
+        type=Path,
+        default=baselines_dir("info_need"),
+        help="directory with gen_val.jsonl and gen_test.jsonl",
+    )
+    ap.add_argument(
+        "--comparator",
+        action="append",
+        default=None,
+        metavar="NAME=STEM",
+        help="router score stem <stem>_{val,test}.csv (repeatable)",
+    )
     ap.add_argument("--out", type=Path, default=baselines_dir("info_need", "info_need_summary.json"))
     return ap.parse_args()
 
@@ -44,34 +53,45 @@ def parse_args() -> argparse.Namespace:
 def budget_f1(scores: np.ndarray, test: pd.DataFrame) -> dict[str, float]:
     """F1 at each exact budget (Appendix D.1)."""
     llm, rag = test["llm_f1"].to_numpy(float), test["rag_f1"].to_numpy(float)
-    return {budget_label(b): float(np.where(mask, rag, llm).mean())
-            for b, mask in exact_budget_masks(scores, BUDGETS).items()}
+    return {
+        budget_label(b): float(np.where(mask, rag, llm).mean())
+        for b, mask in exact_budget_masks(scores, BUDGETS).items()
+    }
 
 
 def main() -> None:
     args = parse_args()
     val, test = load_split(args.frame, "val"), load_split(args.frame, "test")
-    results = evaluate_baselines(BaselineInputs(info_need=args.generations), val, test,
-                                 ("info_need_probability", "info_need_yes_no"))
+    results = evaluate_baselines(
+        BaselineInputs(info_need=args.generations), val, test, ("info_need_probability", "info_need_yes_no")
+    )
     prob, yes_no = results["info_need_probability"], results["info_need_yes_no"]
-    raw = {split: info_need_raw(args.generations, split, frame["qid"], "prob_raw")
-           for split, frame in (("val", val), ("test", test))}
+    raw = {
+        split: info_need_raw(args.generations, split, frame["qid"], "prob_raw")
+        for split, frame in (("val", val), ("test", test))
+    }
     test_scores = info_need.probability_scores(raw["test"])
-    report = {"tau": prob.tau,
-              "probability_router": {**prob.metrics(), "benefit_AUROC": benefit_auroc(
-                  benefit_label(test["llm_f1"], test["rag_f1"]), test_scores)},
-              "yes_no_router": yes_no.metrics(),
-              "probability_parsed": {split: {"n": len(values),
-                                             "parsed": int(sum(info_need.parse_probability(r) is not None
-                                                               for r in values))}
-                                     for split, values in raw.items()},
-              "exact_budget_F1": {"router": budget_f1(test_scores, test)}}
+    report = {
+        "tau": prob.tau,
+        "probability_router": {
+            **prob.metrics(),
+            "benefit_AUROC": benefit_auroc(benefit_label(test["llm_f1"], test["rag_f1"]), test_scores),
+        },
+        "yes_no_router": yes_no.metrics(),
+        "probability_parsed": {
+            split: {"n": len(values), "parsed": int(sum(info_need.parse_probability(r) is not None for r in values))}
+            for split, values in raw.items()
+        },
+        "exact_budget_F1": {"router": budget_f1(test_scores, test)},
+    }
     for spec in args.comparator or [f"BeneRAG={score_stem(run_stem('benerag'))}"]:
         name, stem = spec.split("=", 1)
         report["exact_budget_F1"][name] = budget_f1(ScoreSource.from_stem(stem).load("test", test["qid"]), test)
     write_json(args.out, report)
-    print(f"tau {prob.tau}  probability router F1 {report['probability_router']['F1']:.4f} "
-          f"RR {report['probability_router']['RR']:.4f}  Yes/No RR {report['yes_no_router']['RR']:.4f}")
+    print(
+        f"tau {prob.tau}  probability router F1 {report['probability_router']['F1']:.4f} "
+        f"RR {report['probability_router']['RR']:.4f}  Yes/No RR {report['yes_no_router']['RR']:.4f}"
+    )
 
 
 if __name__ == "__main__":

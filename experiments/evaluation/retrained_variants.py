@@ -25,8 +25,12 @@ from benerag.analysis.retrained_variants import TABLES, VariantContext
 from benerag.analysis.sources import add_input_arguments, registry_from_args
 from benerag.paths import document_split_path, evaluation_dir, router_frame_path
 
-TITLES = {"input_ablation": "Observable-input ablation", "sample_count": "Number of no-retrieval samples",
-          "benefit_margin": "Benefit-margin sensitivity", "document_disjoint": "Document-disjoint split"}
+TITLES = {
+    "input_ablation": "Observable-input ablation",
+    "sample_count": "Number of no-retrieval samples",
+    "benefit_margin": "Benefit-margin sensitivity",
+    "document_disjoint": "Document-disjoint split",
+}
 COLUMNS = ["tau", "AUROC", "F1", "EM", "RR", "U_call"]
 
 
@@ -36,8 +40,9 @@ def main() -> None:
     add_input_arguments(ap)
     ap.add_argument("--frame-k1", default=str(router_frame_path(1)))
     ap.add_argument("--frame-k5", default=str(router_frame_path(5)))
-    ap.add_argument("--split-map", default=str(document_split_path()),
-                    help="qid, split map of the document-disjoint table")
+    ap.add_argument(
+        "--split-map", default=str(document_split_path()), help="qid, split map of the document-disjoint table"
+    )
     ap.add_argument("--out-dir", default=str(evaluation_dir()))
     args = ap.parse_args()
     frames = {"canonical": args.frame, "k1": args.frame_k1, "k5": args.frame_k5}

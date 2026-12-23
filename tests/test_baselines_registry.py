@@ -6,8 +6,15 @@ from benerag.baselines.registry import BASELINES, decision_rule
 
 
 def test_registered_methods():
-    assert set(BASELINES) == {"self_rag", "seakr", "rowen", "adaptive_rag", "skr", "info_need_probability",
-                              "info_need_yes_no"}
+    assert set(BASELINES) == {
+        "self_rag",
+        "seakr",
+        "rowen",
+        "adaptive_rag",
+        "skr",
+        "info_need_probability",
+        "info_need_yes_no",
+    }
     with pytest.raises(KeyError):
         decision_rule("flare")
 

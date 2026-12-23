@@ -42,13 +42,19 @@ def router_from_checkpoint(payload: Mapping) -> BenefitRouter:
 
 
 @torch.no_grad()
-def score_texts(model: BenefitRouter, tokenizer, texts: Sequence[str], max_len: int, device: str = "cpu",
-                batch_size: int = SCORE_BATCH) -> np.ndarray:
+def score_texts(
+    model: BenefitRouter,
+    tokenizer,
+    texts: Sequence[str],
+    max_len: int,
+    device: str = "cpu",
+    batch_size: int = SCORE_BATCH,
+) -> np.ndarray:
     """b_theta = sigmoid(f_theta) of each text (Eq. (5)), batched in the given order (float32)."""
     model.to(device).eval()
     out = []
     for start in range(0, len(texts), batch_size):
-        encoding = tokenize(tokenizer, list(texts[start:start + batch_size]), max_len)
+        encoding = tokenize(tokenizer, list(texts[start : start + batch_size]), max_len)
         encoding = {k: v.to(device) for k, v in encoding.items()}
         out.append(torch.sigmoid(model(encoding)).float().cpu().numpy())
     return np.concatenate(out) if out else np.zeros(0, dtype=np.float32)
@@ -69,8 +75,14 @@ def _checkpoint_variant(path: str | Path, payload: Mapping) -> str:
 class CheckpointScorer:
     """One loaded router, including its training input fields unless explicitly overridden."""
 
-    def __init__(self, checkpoint: str | Path, device: str = "cpu", batch_size: int = SCORE_BATCH,
-                 *, text_variant: str | None = None):
+    def __init__(
+        self,
+        checkpoint: str | Path,
+        device: str = "cpu",
+        batch_size: int = SCORE_BATCH,
+        *,
+        text_variant: str | None = None,
+    ):
         payload = load_checkpoint(checkpoint)
         self.text_variant = _checkpoint_variant(checkpoint, payload) if text_variant is None else text_variant
         if self.text_variant not in TEXT_VARIANTS:
@@ -88,15 +100,29 @@ class CheckpointScorer:
         return score_texts(self.model, self.tokenizer, texts, self.max_len, self.device, self.batch_size)
 
 
-def score_checkpoint(path: str | Path, texts: Sequence[str], device: str = "cpu",
-                     batch_size: int = SCORE_BATCH, *, text_variant: str | None = None) -> np.ndarray:
+def score_checkpoint(
+    path: str | Path,
+    texts: Sequence[str],
+    device: str = "cpu",
+    batch_size: int = SCORE_BATCH,
+    *,
+    text_variant: str | None = None,
+) -> np.ndarray:
     """Load a checkpoint and score the texts with deterministic kernels (Appendix C.3)."""
     return CheckpointScorer(path, device, batch_size, text_variant=text_variant).score_texts(texts)
 
 
-def write_run_scores(out_dir: str | Path, stem: str, val: pd.DataFrame, val_scores: np.ndarray,
-                     test: pd.DataFrame, test_scores: np.ndarray) -> list[Path]:
+def write_run_scores(
+    out_dir: str | Path,
+    stem: str,
+    val: pd.DataFrame,
+    val_scores: np.ndarray,
+    test: pd.DataFrame,
+    test_scores: np.ndarray,
+) -> list[Path]:
     """Write ``<stem>_val.csv`` and ``<stem>_test.csv`` (``qid, score``); returns both paths."""
     out_dir = Path(out_dir)
-    return [write_scores(out_dir / f"{stem}_val.csv", val["qid"], val_scores),
-            write_scores(out_dir / f"{stem}_test.csv", test["qid"], test_scores)]
+    return [
+        write_scores(out_dir / f"{stem}_val.csv", val["qid"], val_scores),
+        write_scores(out_dir / f"{stem}_test.csv", test["qid"], test_scores),
+    ]

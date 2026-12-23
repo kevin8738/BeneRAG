@@ -15,8 +15,15 @@ def test_selfrag_preserves_transformers_safety_checks():
     model, tokenizer = Mock(), Mock()
     tokenizer.from_pretrained.return_value.convert_tokens_to_ids.return_value = 7
     hf = SimpleNamespace(AutoModelForCausalLM=model, AutoTokenizer=tokenizer, modeling_utils=modeling, utils=utils)
-    with patch.dict(sys.modules, {"transformers": hf, "transformers.modeling_utils": modeling,
-                                  "transformers.utils": utils, "transformers.utils.import_utils": imports}):
+    with patch.dict(
+        sys.modules,
+        {
+            "transformers": hf,
+            "transformers.modeling_utils": modeling,
+            "transformers.utils": utils,
+            "transformers.utils.import_utils": imports,
+        },
+    ):
         selfrag.SelfRAGEngine("cpu", "aligned")
 
     tokenizer.from_pretrained.assert_called_once_with(selfrag.MODEL_NAME, revision=selfrag.MODEL_REVISION)

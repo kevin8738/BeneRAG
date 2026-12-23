@@ -3,17 +3,20 @@ import pytest
 from benerag.generation.confidence import FALLBACK, parse_unified
 
 
-@pytest.mark.parametrize("raw, value, step", [
-    ("0.85", 0.85, "lead"),
-    ("**0.9** because the answer is right", 0.9, "lead"),
-    ("1\n\nThe answer is correct.", 1.0, "lead"),
-    ("I need to check.\nConfidence: 0.7\nConfidence level: 0.6", 0.6, "confidence_line"),
-    ("Looking at this, I'd say **0.95** overall, maybe **0.9**", 0.9, "bold_number"),
-    ("Some reasoning.\n0.4\n", 0.4, "bare_line"),
-    ("The answer has probability 0.3 of being right, not 2", 0.3, "first_number"),
-    ("I cannot judge this answer.", FALLBACK, "none"),
-    (None, FALLBACK, "none"),
-])
+@pytest.mark.parametrize(
+    "raw, value, step",
+    [
+        ("0.85", 0.85, "lead"),
+        ("**0.9** because the answer is right", 0.9, "lead"),
+        ("1\n\nThe answer is correct.", 1.0, "lead"),
+        ("I need to check.\nConfidence: 0.7\nConfidence level: 0.6", 0.6, "confidence_line"),
+        ("Looking at this, I'd say **0.95** overall, maybe **0.9**", 0.9, "bold_number"),
+        ("Some reasoning.\n0.4\n", 0.4, "bare_line"),
+        ("The answer has probability 0.3 of being right, not 2", 0.3, "first_number"),
+        ("I cannot judge this answer.", FALLBACK, "none"),
+        (None, FALLBACK, "none"),
+    ],
+)
 def test_unified_rule_steps(raw, value, step):
     """Appendix H.1: leading number, last confidence statement, last bold number, last number-only line, first number
     in [0, 1], else 0.5."""

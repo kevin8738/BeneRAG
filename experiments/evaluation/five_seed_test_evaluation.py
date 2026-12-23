@@ -27,12 +27,14 @@ def report_lines(result: dict) -> list[str]:
     ci = result["gain_pooled_ci95"]
     f1 = ", ".join(f"{p['F1']:.4f}" for p in per_seed)
     taus = ", ".join(f"{p['tau']:.2f}" for p in per_seed)
-    return [f"Per-seed BeneRAG F1 {f1}; taus {taus}.",
-            f"Mean F1 {result['mean_F1']:.4f} (SD {result['sd_F1']:.4f}), RR {result['mean_RR']:.4f}, U_call "
-            f"{result['mean_U_call']:.4f}; gain over Always RAG ({result['always_rag_F1']:.4f}) "
-            f"{result['gain_vs_always_rag']:+.4f} [{ci[0]:+.4f}, {ci[1]:+.4f}].",
-            f"Test benefit-label rate {result['benefit_label_rate']:.4f}; Q-B linspace tau (seed 42) "
-            f"{result['qb_linspace_tau_s42']:.4f}."]
+    return [
+        f"Per-seed BeneRAG F1 {f1}; taus {taus}.",
+        f"Mean F1 {result['mean_F1']:.4f} (SD {result['sd_F1']:.4f}), RR {result['mean_RR']:.4f}, U_call "
+        f"{result['mean_U_call']:.4f}; gain over Always RAG ({result['always_rag_F1']:.4f}) "
+        f"{result['gain_vs_always_rag']:+.4f} [{ci[0]:+.4f}, {ci[1]:+.4f}].",
+        f"Test benefit-label rate {result['benefit_label_rate']:.4f}; Q-B linspace tau (seed 42) "
+        f"{result['qb_linspace_tau_s42']:.4f}.",
+    ]
 
 
 def main() -> None:

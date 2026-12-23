@@ -26,9 +26,18 @@ def test_token_totals():
 
 def test_call_settings_generate_kwargs():
     sampled = CALLS["k3_sample"].generate_kwargs(5, [1, 2])
-    assert sampled == {"do_sample": True, "num_return_sequences": 3, "max_new_tokens": 64, "pad_token_id": 5,
-                       "eos_token_id": [1, 2], "repetition_penalty": 1.05, "use_cache": True, "temperature": 0.8,
-                       "top_p": 0.95, "top_k": 20}
+    assert sampled == {
+        "do_sample": True,
+        "num_return_sequences": 3,
+        "max_new_tokens": 64,
+        "pad_token_id": 5,
+        "eos_token_id": [1, 2],
+        "repetition_penalty": 1.05,
+        "use_cache": True,
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "top_k": 20,
+    }
     greedy = CALLS["confidence_greedy"].generate_kwargs(5, [1, 2])
     assert "temperature" not in greedy and greedy["max_new_tokens"] == 8
     assert CALLS["seakr_probe"].generate_kwargs(5, [1])["output_hidden_states"] is True
@@ -64,6 +73,7 @@ def _flaky():
         if state["n"] == 2:  # call 1 is the warm-up, call 2 the first measured attempt
             raise RuntimeError("first measured attempt fails")
         _answer(system, index, question, execution)
+
     return pipeline
 
 
@@ -75,7 +85,11 @@ def test_run_benchmark_records_retries_and_resumes(tmp_path):
     benchmark.run_benchmark(_FakeSystem(), pipelines, ["a", "b"], measured, ["w"], out, meta)
     records = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert [(r["qid"], r["method"], r["order_position"]) for r in records] == [
-        ("q0", "a", 0), ("q0", "b", 1), ("q1", "b", 0), ("q1", "a", 1)]
+        ("q0", "a", 0),
+        ("q0", "b", 1),
+        ("q1", "b", 0),
+        ("q1", "a", 1),
+    ]
     assert all(r["error"] is None for r in records)
     assert [r["attempts"] for r in records if r["method"] == "b"] == [2, 1]
     assert records[0]["c_tok"] == 0.25 * 10 + 2 and records[0]["answer"] == "X"
@@ -86,5 +100,6 @@ def test_run_benchmark_records_retries_and_resumes(tmp_path):
 def test_persistent_failure_is_recorded():
     def broken(system, index, question, execution):
         raise ValueError("no")
+
     execution, latency, error, attempts = benchmark.execute_with_retry(_FakeSystem(), broken, 0, "q")
     assert np.isnan(latency) and error == "ValueError('no')" and attempts == 2 and execution.answer == ""

@@ -16,8 +16,8 @@ import numpy as np
 
 from benerag.figures.style import use_style
 
-HOT_FRACTION = .66
-SPARSE_SHARE = .05
+HOT_FRACTION = 0.66
+SPARSE_SHARE = 0.05
 
 
 def share_label(share: float) -> str:
@@ -27,7 +27,10 @@ def share_label(share: float) -> str:
 
 def failure_map_figure(stats: Mapping, out_dir: str | Path, name: str = "failure_analysis") -> Path:
     """Draw Figure 5 (Appendix I.2) from the failure-map statistics; writes PDF and PNG."""
-    if sum(map(sum, stats["grid_missed"])) != stats["missed"] or sum(map(sum, stats["grid_harmful"])) != stats["harmful"]:
+    if (
+        sum(map(sum, stats["grid_missed"])) != stats["missed"]
+        or sum(map(sum, stats["grid_harmful"])) != stats["harmful"]
+    ):
         raise ValueError("cell counts do not add up to the missed / harmful totals")
     grid = np.asarray(stats["grid_missed_rate_pct"])
     share = np.asarray(stats["grid_share_pct"])
@@ -37,8 +40,15 @@ def failure_map_figure(stats: Mapping, out_dir: str | Path, name: str = "failure
     for i in range(grid.shape[0]):
         for j in range(grid.shape[1]):
             hot = grid[i, j] > np.nanmax(grid) * HOT_FRACTION
-            ax.text(j, i, f"{grid[i, j]:.1f}%\n({share_label(share[i, j])})", ha="center", va="center", fontsize=8,
-                    color="white" if hot else "#222222")
+            ax.text(
+                j,
+                i,
+                f"{grid[i, j]:.1f}%\n({share_label(share[i, j])})",
+                ha="center",
+                va="center",
+                fontsize=8,
+                color="white" if hot else "#222222",
+            )
     ax.set_xticks(range(grid.shape[1]))
     ax.set_xticklabels(stats["conf_bins"], fontsize=9)
     ax.set_yticks(range(grid.shape[0]))

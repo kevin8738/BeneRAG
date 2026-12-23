@@ -10,13 +10,17 @@ from benerag.generation.prompts import (
 
 def test_job_prompts_are_the_reported_strings():
     assert job_prompt("llm", "Who?") == (
-        "Answer with the shortest span that answers the question. Do not explain.", "Question: Who?\nAnswer:")
+        "Answer with the shortest span that answers the question. Do not explain.",
+        "Question: Who?\nAnswer:",
+    )
     assert job_prompt("rag", "Who?", "CTX") == (
         "Use the context. Answer with the shortest span that answers the question. Do not explain.",
-        "Context:\nCTX\n\nQuestion: Who?\nAnswer:")
+        "Context:\nCTX\n\nQuestion: Who?\nAnswer:",
+    )
     assert job_prompt("conf", "Who?", "Ann") == (
         "Output only a number between 0 and 1 indicating how likely the answer is correct.",
-        "Question: Who?Answer: Ann\nConfidence:")
+        "Question: Who?Answer: Ann\nConfidence:",
+    )
     assert RAG_SYSTEM == "Use the context. " + NO_RETRIEVAL_SYSTEM
     assert CONFIDENCE_SYSTEM.startswith("Output only a number")
 

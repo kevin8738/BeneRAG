@@ -18,12 +18,31 @@ from benerag.stats import paired_bootstrap_ci
 from benerag.text import token_f1
 
 REFERENCE = "benerag_par"
-LABELS = {"always_llm": "Always LLM", "always_rag": "Always RAG", "qb": "Q-B", "benerag_par": "BeneRAG (K=3, parallel)",
-          "benerag_seq": "BeneRAG (K=3, sequential)", "adaptive_rag": "Adaptive-RAG", "skr": "SKR",
-          "seakr": "SeaKR", "rowen": "Rowen", "selfrag": "Self-RAG"}
+LABELS = {
+    "always_llm": "Always LLM",
+    "always_rag": "Always RAG",
+    "qb": "Q-B",
+    "benerag_par": "BeneRAG (K=3, parallel)",
+    "benerag_seq": "BeneRAG (K=3, sequential)",
+    "adaptive_rag": "Adaptive-RAG",
+    "skr": "SKR",
+    "seakr": "SeaKR",
+    "rowen": "Rowen",
+    "selfrag": "Self-RAG",
+}
 ORDER = tuple(LABELS)
-TABLE_ORDER = ("always_llm", "always_rag", "selfrag", "seakr", "rowen", "adaptive_rag", "skr", "benerag_par", "qb",
-               "benerag_seq")
+TABLE_ORDER = (
+    "always_llm",
+    "always_rag",
+    "selfrag",
+    "seakr",
+    "rowen",
+    "adaptive_rag",
+    "skr",
+    "benerag_par",
+    "qb",
+    "benerag_seq",
+)
 PAIRED_QUANTITIES = (("F1", "f1", 1.0), ("latency_ms", "latency_s", 1000.0), ("c_tok", "c_tok", 1.0))
 TOKEN_COST_NOT_COMPARABLE = ("selfrag",)
 REPEAT_FIELDS = ("mean_latency_s", "F1", "RR", "mean_c_tok")
@@ -33,18 +52,26 @@ def score_records(records: pd.DataFrame, golds: Mapping[str, list[str]]) -> pd.D
     """Add the token F1 (Eq. (8)) ``f1`` of each executed answer; failed executions score 0."""
     records = records.copy()
     ok = records["error"].isna()
-    records["f1"] = [float(token_f1(a, golds[q])) if good else 0.0
-                     for a, q, good in zip(records["answer"], records["qid"], ok, strict=True)]
+    records["f1"] = [
+        float(token_f1(a, golds[q])) if good else 0.0
+        for a, q, good in zip(records["answer"], records["qid"], ok, strict=True)
+    ]
     return records
 
 
 def method_summary(group: pd.DataFrame) -> dict:
     """Quality, rate, latency and token-cost summary of one method's records (the columns of Table 16)."""
     latency = group["latency_s"].to_numpy(float)
-    return {"n": int(len(group)), "errors": int(group["error"].notna().sum()),
-            "F1": float(group["f1"].mean()), "RR": float(group["did_retrieve"].mean()),
-            "mean_latency_s": float(np.nanmean(latency)), "p50_ms": float(np.nanpercentile(latency, 50) * 1000),
-            "p95_ms": float(np.nanpercentile(latency, 95) * 1000), "mean_c_tok": float(group["c_tok"].mean())}
+    return {
+        "n": int(len(group)),
+        "errors": int(group["error"].notna().sum()),
+        "F1": float(group["f1"].mean()),
+        "RR": float(group["did_retrieve"].mean()),
+        "mean_latency_s": float(np.nanmean(latency)),
+        "p50_ms": float(np.nanpercentile(latency, 50) * 1000),
+        "p95_ms": float(np.nanpercentile(latency, 95) * 1000),
+        "mean_c_tok": float(group["c_tok"].mean()),
+    }
 
 
 def summarize(records: pd.DataFrame) -> dict[str, dict]:
@@ -80,23 +107,33 @@ def repetition_summary(repetitions: Mapping[str, Mapping[str, dict]]) -> dict[st
         if len(reps) < 2:
             continue
         means = [r["mean_latency_s"] for r in reps]
-        spread[method] = {"n_reps": len(reps), "min_s": float(min(means)), "max_s": float(max(means)),
-                          **{f"{key}_identical_across_reps": len({round(r[key], 10) for r in reps}) == 1
-                             for key in ("F1", "RR", "mean_c_tok")}}
+        spread[method] = {
+            "n_reps": len(reps),
+            "min_s": float(min(means)),
+            "max_s": float(max(means)),
+            **{
+                f"{key}_identical_across_reps": len({round(r[key], 10) for r in reps}) == 1
+                for key in ("F1", "RR", "mean_c_tok")
+            },
+        }
     return spread
 
 
 def latency_ratios(methods: Mapping[str, dict]) -> dict[str, float]:
     """Latency ratios and reductions of parallel BeneRAG quoted in Appendix G.5 and Sections 4.2 and 5."""
     par, qb, rag = methods[REFERENCE], methods["qb"], methods["always_rag"]
-    ratios = {"benerag_par_over_qb_latency": par["mean_latency_s"] / qb["mean_latency_s"],
-              "benerag_par_over_always_rag_latency": par["mean_latency_s"] / rag["mean_latency_s"],
-              "retrieval_call_reduction_vs_always_rag": 1 - par["RR"]}
+    ratios = {
+        "benerag_par_over_qb_latency": par["mean_latency_s"] / qb["mean_latency_s"],
+        "benerag_par_over_always_rag_latency": par["mean_latency_s"] / rag["mean_latency_s"],
+        "retrieval_call_reduction_vs_always_rag": 1 - par["RR"],
+    }
     seq = methods.get("benerag_seq")
     if seq:
-        ratios.update(par_vs_seq_mean_reduction=1 - par["mean_latency_s"] / seq["mean_latency_s"],
-                      par_vs_seq_p50_reduction=1 - par["p50_ms"] / seq["p50_ms"],
-                      par_vs_seq_p95_reduction=1 - par["p95_ms"] / seq["p95_ms"])
+        ratios.update(
+            par_vs_seq_mean_reduction=1 - par["mean_latency_s"] / seq["mean_latency_s"],
+            par_vs_seq_p50_reduction=1 - par["p50_ms"] / seq["p50_ms"],
+            par_vs_seq_p95_reduction=1 - par["p95_ms"] / seq["p95_ms"],
+        )
     return ratios
 
 
@@ -112,13 +149,23 @@ def _interval(value: dict, digits: int) -> str:
 
 def table16_markdown(methods: Mapping[str, dict], paired: Mapping[str, dict]) -> str:
     """Table 16 (per-method panel and paired panel) as Markdown."""
-    lines = ["| Method | F1 | RR | C_tok | Mean latency (s) | p50 (ms) | p95 (ms) |", "|---|---:|---:|---:|---:|---:|---:|"]
+    lines = [
+        "| Method | F1 | RR | C_tok | Mean latency (s) | p50 (ms) | p95 (ms) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
     for m in (m for m in TABLE_ORDER if m in methods):
         v = methods[m]
-        lines.append(f"| {LABELS[m]} | {v['F1']:.4f} | {v['RR']:.3f} | {v['mean_c_tok']:.1f} | "
-                     f"{v['mean_latency_s']:.3f} | {v['p50_ms']:.0f} | {v['p95_ms']:.0f} |")
-    lines += ["", f"Paired: {LABELS[REFERENCE]} minus reference (95% question-bootstrap intervals)", "",
-              "| Reference | dF1 [95% CI] | dLatency ms [95% CI] | dC_tok [95% CI] |", "|---|---|---|---|"]
+        lines.append(
+            f"| {LABELS[m]} | {v['F1']:.4f} | {v['RR']:.3f} | {v['mean_c_tok']:.1f} | "
+            f"{v['mean_latency_s']:.3f} | {v['p50_ms']:.0f} | {v['p95_ms']:.0f} |"
+        )
+    lines += [
+        "",
+        f"Paired: {LABELS[REFERENCE]} minus reference (95% question-bootstrap intervals)",
+        "",
+        "| Reference | dF1 [95% CI] | dLatency ms [95% CI] | dC_tok [95% CI] |",
+        "|---|---|---|---|",
+    ]
     for m in (m for m in TABLE_ORDER if m in paired):
         d = paired[m]
         c_tok = "---" if m in TOKEN_COST_NOT_COMPARABLE else _interval(d["c_tok"], 1)

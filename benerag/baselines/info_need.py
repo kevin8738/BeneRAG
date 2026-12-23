@@ -21,8 +21,10 @@ from benerag.policy import UCALL_GRID
 
 PROMPTS = {
     "probability": {
-        "system": ("Output only a number between 0 and 1 indicating how likely it is that you need additional "
-                   "information that you do not have in order to answer the question correctly."),
+        "system": (
+            "Output only a number between 0 and 1 indicating how likely it is that you need additional "
+            "information that you do not have in order to answer the question correctly."
+        ),
         "user": "Question: {question}\nProbability that you need additional information:",
     },
     "yes_no": {
@@ -44,7 +46,7 @@ def parse_probability(raw: object) -> float | None:
     if not match:
         return None
     value = float(match.group())
-    if text[match.end():match.end() + 1] == "%":
+    if text[match.end() : match.end() + 1] == "%":
         value /= 100.0
     return value if 0.0 <= value <= 1.0 else None
 
@@ -87,9 +89,10 @@ class InfoNeedGenerator:
     def run(self, kind: str, questions: Sequence[str]) -> list[str]:
         """Stripped outputs of one prompt kind ('probability' or 'yes_no') for a batch of questions."""
         prompt = PROMPTS[kind]
-        prompts = [qwen.render_chat(self.tokenizer, qwen.chat_messages(prompt["system"],
-                                                                       prompt["user"].format(question=q)))
-                   for q in questions]
+        prompts = [
+            qwen.render_chat(self.tokenizer, qwen.chat_messages(prompt["system"], prompt["user"].format(question=q)))
+            for q in questions
+        ]
         return [text.strip() for text in qwen.generate_texts(self.tokenizer, self.model, prompts, self.kwargs[kind])]
 
     def settings(self) -> dict[str, Any]:

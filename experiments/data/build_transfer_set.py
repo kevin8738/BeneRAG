@@ -23,9 +23,12 @@ from benerag.paths import raw_sources_dir, transfer_set_dir
 
 def triviaqa(args: argparse.Namespace) -> tuple:
     data = ts.load_triviaqa(args.cache_dir)
-    return ts.triviaqa_questions(data, args.n), {"config": "/".join(ts.TRIVIAQA_CONFIG),
-                                                  "revision": ts.TRIVIAQA_REVISION, "split": ts.TRIVIAQA_SPLIT,
-                                                  "population": len(data)}
+    return ts.triviaqa_questions(data, args.n), {
+        "config": "/".join(ts.TRIVIAQA_CONFIG),
+        "revision": ts.TRIVIAQA_REVISION,
+        "split": ts.TRIVIAQA_SPLIT,
+        "population": len(data),
+    }
 
 
 def natural_questions(args: argparse.Namespace) -> tuple:
@@ -46,8 +49,11 @@ BUILDERS = {"triviaqa": triviaqa, "nq": natural_questions, "musique": musique}
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", required=True, choices=sorted(BUILDERS))
-    parser.add_argument("--n", type=int, help="TriviaQA only: --n 2000 gives the development subset (default: all "
-                        "7,993 questions, permuted)")
+    parser.add_argument(
+        "--n",
+        type=int,
+        help="TriviaQA only: --n 2000 gives the development subset (default: all 7,993 questions, permuted)",
+    )
     parser.add_argument("--source", help="NQ shard directory or MuSiQue JSONL (default: under data/raw)")
     parser.add_argument("--cache-dir", help="datasets cache directory for TriviaQA")
     parser.add_argument("--out-dir", type=Path)

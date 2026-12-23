@@ -14,10 +14,13 @@ def test_sample_order_is_the_seed_42_choice_call():
 
 
 def test_triviaqa_record_uses_first_nonempty_page_and_unique_answers():
-    row = {"question_id": "tc_1", "question": "Q?",
-           "answer": {"value": "Paris", "aliases": ["Paris", "City of Light"]},
-           "entity_pages": {"title": ["Empty", "France"], "wiki_context": ["  ", "France page"]},
-           "search_results": {"title": ["S"], "wiki_context": ["search page"]}}
+    row = {
+        "question_id": "tc_1",
+        "question": "Q?",
+        "answer": {"value": "Paris", "aliases": ["Paris", "City of Light"]},
+        "entity_pages": {"title": ["Empty", "France"], "wiki_context": ["  ", "France page"]},
+        "search_results": {"title": ["S"], "wiki_context": ["search page"]},
+    }
     rec = ts.triviaqa_record(row, 7)
     assert rec["qid"] == "triviaqa_tc_1" and rec["source_document"] == "France page"
     assert (rec["evidence_field"], rec["evidence_title"], rec["evidence_pages"]) == ("entity_pages", "France", 2)
@@ -26,8 +29,13 @@ def test_triviaqa_record_uses_first_nonempty_page_and_unique_answers():
 
 
 def test_musique_document_renders_every_paragraph_in_idx_order():
-    example = {"id": "2hop__1", "question": "Q?", "index": 3, "answers": ["A", "B"],
-               "paragraphs": [("T0", "zero"), ("T1", "one")]}
+    example = {
+        "id": "2hop__1",
+        "question": "Q?",
+        "index": 3,
+        "answers": ["A", "B"],
+        "paragraphs": [("T0", "zero"), ("T1", "one")],
+    }
     rec = ts.musique_record(example)
     assert rec["source_document"] == "T0: zero\n\nT1: one"
     assert rec["evidence_title"] == "T0 | T1" and rec["qid"] == "musique_2hop__1"

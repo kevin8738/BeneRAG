@@ -45,51 +45,83 @@ _PROTOCOLS = (
     RetrievalProtocol(
         name="clean",
         description="Distractor-free: the source document's own top-3 chunks, 700 characters",
-        context="clean_chunks", n_questions=193_216, retrainable=True, reference_batch_size=16),
+        context="clean_chunks",
+        n_questions=193_216,
+        retrainable=True,
+        reference_batch_size=16,
+    ),
     # Table 20 1:1 row.
     RetrievalProtocol(
         name="ratio_1to1",
         description="Query-specific pools with 1:1 BM25 distractors, BM25 top-3, 700 characters",
-        context="jsonl", n_questions=10_000, retrainable=False, reference_batch_size=48,
-        context_files=("ratio_1to1",)),
+        context="jsonl",
+        n_questions=10_000,
+        retrainable=False,
+        reference_batch_size=48,
+        context_files=("ratio_1to1",),
+    ),
     # Table 20 1:2 row.
     RetrievalProtocol(
         name="ratio_1to2",
         description="Query-specific pools with 1:2 BM25 distractors, BM25 top-3, 700 characters",
-        context="jsonl", n_questions=10_000, retrainable=False, reference_batch_size=48,
-        context_files=("ratio_1to2",)),
+        context="jsonl",
+        n_questions=10_000,
+        retrainable=False,
+        reference_batch_size=48,
+        context_files=("ratio_1to2",),
+    ),
     # Table 19 2,000-character row.
     RetrievalProtocol(
         name="context_2000",
         description="Canonical 1:5 pools with the context cut at 2,000 instead of 700 characters",
-        context="jsonl", n_questions=10_000, retrainable=False, reference_batch_size=48,
-        context_files=("context_2000",)),
+        context="jsonl",
+        n_questions=10_000,
+        retrainable=False,
+        reference_batch_size=48,
+        context_files=("context_2000",),
+    ),
     # Table 19 partial-evidence row, Appendix H.4 text.
     RetrievalProtocol(
         name="partial_evidence",
         description="HotpotQA with one supporting paragraph removed from the source document (contexts as run)",
-        context="jsonl", n_questions=4_185, retrainable=False, reference_batch_size=48,
-        context_files=("partial_evidence",)),
+        context="jsonl",
+        n_questions=4_185,
+        retrainable=False,
+        reference_batch_size=48,
+        context_files=("partial_evidence",),
+    ),
     # Table 6, Appendix B.2 text.
     RetrievalProtocol(
         name="retrieval_sensitivity",
         description="Chunk window, top-k and context-length variants of the canonical pools (one input file)",
-        context="jsonl", n_questions=60_000, retrainable=False, reference_batch_size=48,
+        context="jsonl",
+        n_questions=60_000,
+        retrainable=False,
+        reference_batch_size=48,
         context_files=tuple(f"retrieval_sensitivity_{c}" for c in RETRIEVAL_SENSITIVITY_CONFIGS),
-        configs=RETRIEVAL_SENSITIVITY_CONFIGS),
+        configs=RETRIEVAL_SENSITIVITY_CONFIGS,
+    ),
     # Table 3, Appendix H.3, Table G.1, Appendix G.4 text, Section 4.4 shared-corpus paragraphs and five-seed
     # sentence. Appendix H.3: the 768-token shared-corpus context budget is counted with the Qwen2.5 tokenizer.
     RetrievalProtocol(
         name="shared_corpus",
         description="SQuAD questions against one shared BM25 passage index (20,879 passages), top-3 passages "
-                    "cut at 768 Qwen2.5 tokens",
-        context="shared_corpus", n_questions=82_759, retrainable=True, reference_batch_size=16),
+        "cut at 768 Qwen2.5 tokens",
+        context="shared_corpus",
+        n_questions=82_759,
+        retrainable=True,
+        reference_batch_size=16,
+    ),
     # Tables H.4 and H.5, Appendix H.8 text, Section 4.4 BGE paragraph.
     RetrievalProtocol(
         name="bge_pool",
         description="BGE-mined candidate pools with BGE top-3 ranking, 700 characters",
-        context="jsonl", n_questions=193_216, retrainable=True, reference_batch_size=16,
-        context_files=("bge_pool_trainval", "bge_pool_test")),
+        context="jsonl",
+        n_questions=193_216,
+        retrainable=True,
+        reference_batch_size=16,
+        context_files=("bge_pool_trainval", "bge_pool_test"),
+    ),
 )
 
 PROTOCOLS: dict[str, RetrievalProtocol] = {p.name: p for p in _PROTOCOLS}

@@ -24,8 +24,9 @@ def interval(ci: Sequence[float] | None) -> str:
 
 def frozen_condition_markdown(title: str, rows: Sequence[Mapping[str, object]], routers: Sequence[str]) -> list[str]:
     """Frozen-router table: per condition, RAG F1 / U_call and each router's F1 / RR / U_call / gap to Always RAG."""
-    header = ["Condition", "n", "RAG F1", "RAG U_call"] + [f"{r} {k}" for r in routers
-                                                         for k in ("F1", "RR", "U_call", "dF1")]
+    header = ["Condition", "n", "RAG F1", "RAG U_call"] + [
+        f"{r} {k}" for r in routers for k in ("F1", "RR", "U_call", "dF1")
+    ]
     body = []
     for row in rows:
         cells = [str(row["condition"]), str(row["n"]), num(row["RAG_F1"]), num(row["RAG_U"])]
@@ -42,25 +43,57 @@ def adaptation_markdown(title: str, result: Mapping[str, object]) -> list[str]:
     for row in result["rows"]:
         gap = row.get("retrained_minus_this")
         diff = f"{num(gap['mean'], signed=True)} {interval(gap['ci95'])}" if gap else ""
-        body.append([str(row["row"]), num(row.get("tau"), 2), num(row.get("AUROC")), num(row["F1"]),
-                     num(row["RR"], 3), num(row["U_call"]), diff])
+        body.append(
+            [
+                str(row["row"]),
+                num(row.get("tau"), 2),
+                num(row.get("AUROC")),
+                num(row["F1"]),
+                num(row["RR"], 3),
+                num(row["U_call"]),
+                diff,
+            ]
+        )
     lines = [f"## {title}", "", f"n_val {result['n_val']}, n_test {result['n_test']}", ""]
     lines += table(["Row", "tau", "AUROC", "F1", "RR", "U_call", "retrained - this F1 [95% CI]"], body)
     budgets = ("30%", "50%", "70%")
     sections = (
-        ("Exact budgets (F1)", ["Policy", *budgets],
-         [[k] + [num(v[b]) for b in budgets] for k, v in result["budgets"].items()]),
-        ("Paired differences at the operating points", ["Pair", "dF1 [95% CI]", "dU_call [95% CI]"],
-         [[k] + [f"{num(v[m]['mean'], signed=True)} {interval(v[m]['ci95'])}" for m in ("F1", "U_call")]
-          for k, v in result["pairs"].items()]),
-        ("Exact-budget differences", ["Pair", *budgets],
-         [[k] + [f"{num(v[b]['mean'], signed=True)} {interval(v[b]['ci95'])}" for b in budgets]
-          for k, v in result["budget_differences"].items()]),
-        ("Operating points vs Always RAG", ["Policy", "tau", "F1", "RR", "dF1 [95% CI]", "dU_call [95% CI]"],
-         [[k, num(v["tau"], 2), num(v["F1"]), num(v["RR"], 4),
-           f"{num(v['dF1_vs_RAG']['mean'], signed=True)} {interval(v['dF1_vs_RAG']['ci95'])}",
-           f"{num(v['dU_call_vs_RAG']['mean'], signed=True)} {interval(v['dU_call_vs_RAG']['ci95'])}"]
-          for k, v in result["operating_points"].items()]),
+        (
+            "Exact budgets (F1)",
+            ["Policy", *budgets],
+            [[k] + [num(v[b]) for b in budgets] for k, v in result["budgets"].items()],
+        ),
+        (
+            "Paired differences at the operating points",
+            ["Pair", "dF1 [95% CI]", "dU_call [95% CI]"],
+            [
+                [k] + [f"{num(v[m]['mean'], signed=True)} {interval(v[m]['ci95'])}" for m in ("F1", "U_call")]
+                for k, v in result["pairs"].items()
+            ],
+        ),
+        (
+            "Exact-budget differences",
+            ["Pair", *budgets],
+            [
+                [k] + [f"{num(v[b]['mean'], signed=True)} {interval(v[b]['ci95'])}" for b in budgets]
+                for k, v in result["budget_differences"].items()
+            ],
+        ),
+        (
+            "Operating points vs Always RAG",
+            ["Policy", "tau", "F1", "RR", "dF1 [95% CI]", "dU_call [95% CI]"],
+            [
+                [
+                    k,
+                    num(v["tau"], 2),
+                    num(v["F1"]),
+                    num(v["RR"], 4),
+                    f"{num(v['dF1_vs_RAG']['mean'], signed=True)} {interval(v['dF1_vs_RAG']['ci95'])}",
+                    f"{num(v['dU_call_vs_RAG']['mean'], signed=True)} {interval(v['dU_call_vs_RAG']['ci95'])}",
+                ]
+                for k, v in result["operating_points"].items()
+            ],
+        ),
     )
     for heading, header, cells in sections:
         if cells:

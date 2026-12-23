@@ -54,13 +54,17 @@ class Unit:
     chunk: int | None
 
 
-def seeding_units(rows: pd.DataFrame, seeding: str, shard: Shard, seed: int = TARGET_SEED,
-                  chunk_rows: int = CHUNK_ROWS) -> list[Unit]:
+def seeding_units(
+    rows: pd.DataFrame, seeding: str, shard: Shard, seed: int = TARGET_SEED, chunk_rows: int = CHUNK_ROWS
+) -> list[Unit]:
     """Units of this shard under the generator's seeding rule."""
     if seeding == "chunk":
         n_chunks = (len(rows) + chunk_rows - 1) // chunk_rows
-        return [Unit(rows.iloc[c * chunk_rows:(c + 1) * chunk_rows].reset_index(drop=True), SEED_BASE + c, c)
-                for c in range(n_chunks) if c % shard.count == shard.index]
+        return [
+            Unit(rows.iloc[c * chunk_rows : (c + 1) * chunk_rows].reset_index(drop=True), SEED_BASE + c, c)
+            for c in range(n_chunks)
+            if c % shard.count == shard.index
+        ]
     picked = rows.iloc[[i for i in range(len(rows)) if i % shard.count == shard.index]].reset_index(drop=True)
     return [Unit(picked, seed, None)]
 
@@ -68,7 +72,7 @@ def seeding_units(rows: pd.DataFrame, seeding: str, shard: Shard, seed: int = TA
 def batches(frame: pd.DataFrame, size: int) -> Iterator[pd.DataFrame]:
     """Consecutive row batches."""
     for start in range(0, len(frame), size):
-        yield frame.iloc[start:start + size]
+        yield frame.iloc[start : start + size]
 
 
 def set_deterministic() -> None:
@@ -87,9 +91,13 @@ def load_tokenizer(spec: GeneratorSpec, model_path: str | None = None, local_fil
     """Left-padding tokenizer at the registry revision (pad falls back to eos)."""
     from transformers import AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_path or spec.model, revision=None if model_path else spec.revision,
-                                              use_fast=True, trust_remote_code=spec.trust_remote_code,
-                                              local_files_only=local_files_only)
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_path or spec.model,
+        revision=None if model_path else spec.revision,
+        use_fast=True,
+        trust_remote_code=spec.trust_remote_code,
+        local_files_only=local_files_only,
+    )
     if tokenizer is None:
         raise ValueError(f"Cannot load tokenizer for {spec.model}")
     if tokenizer.pad_token is None:
@@ -98,17 +106,24 @@ def load_tokenizer(spec: GeneratorSpec, model_path: str | None = None, local_fil
     return tokenizer
 
 
-def load_model(spec: GeneratorSpec, device: str, model_path: str | None = None, local_files_only: bool = True,
-               dtype: str = "float16"):
+def load_model(
+    spec: GeneratorSpec,
+    device: str,
+    model_path: str | None = None,
+    local_files_only: bool = True,
+    dtype: str = "float16",
+):
     """Causal LM (float16 by default) at the registry revision, in eval mode."""
     import torch
     from transformers import AutoModelForCausalLM
 
-    model = AutoModelForCausalLM.from_pretrained(model_path or spec.model,
-                                                 revision=None if model_path else spec.revision,
-                                                 torch_dtype=getattr(torch, dtype),
-                                                 trust_remote_code=spec.trust_remote_code,
-                                                 local_files_only=local_files_only)
+    model = AutoModelForCausalLM.from_pretrained(
+        model_path or spec.model,
+        revision=None if model_path else spec.revision,
+        torch_dtype=getattr(torch, dtype),
+        trust_remote_code=spec.trust_remote_code,
+        local_files_only=local_files_only,
+    )
     return model.to(device).eval()
 
 
@@ -127,7 +142,7 @@ def generate_texts(tokenizer, model, prompts: Sequence[str], kwargs: Mapping[str
     encoded = tokenizer(list(prompts), return_tensors="pt", padding=True).to(model.device)
     with torch.no_grad():
         output = model.generate(**encoded, **kwargs)
-    return tokenizer.batch_decode(output[:, encoded["input_ids"].shape[1]:], skip_special_tokens=True)
+    return tokenizer.batch_decode(output[:, encoded["input_ids"].shape[1] :], skip_special_tokens=True)
 
 
 @dataclass
@@ -145,13 +160,18 @@ class JobRunner:
 
     def __post_init__(self) -> None:
         self.eos_ids = end_of_turn_ids(self.spec, self.tokenizer, self.model)
-        self.kwargs = {**self.spec.decoding(self.job, self.k).generate_kwargs(), "eos_token_id": self.eos_ids,
-                       "pad_token_id": self.tokenizer.pad_token_id}
+        self.kwargs = {
+            **self.spec.decoding(self.job, self.k).generate_kwargs(),
+            "eos_token_id": self.eos_ids,
+            "pad_token_id": self.tokenizer.pad_token_id,
+        }
 
     def prompts(self, batch: pd.DataFrame, extra: Sequence[object]) -> list[str]:
         """Chat prompts of a batch (``extra`` = first samples for conf, contexts for rag)."""
-        return [render_chat_prompt(self.tokenizer, *job_prompt(self.job, q, e), self.spec.chat_template_kwargs)
-                for q, e in zip(batch["question"], extra, strict=True)]
+        return [
+            render_chat_prompt(self.tokenizer, *job_prompt(self.job, q, e), self.spec.chat_template_kwargs)
+            for q, e in zip(batch["question"], extra, strict=True)
+        ]
 
     def batch_records(self, batch: pd.DataFrame, extra: Sequence[object]) -> list[dict]:
         """Generate one batch and build its records."""
@@ -176,15 +196,26 @@ class JobRunner:
         import torch
         import transformers
 
-        return {"model": self.spec.model, "revision": self.spec.revision, "dtype": "float16", "device": device,
-                "model_path": str(Path(self.model_path).resolve()) if self.model_path else None,
-                "batch_size": self.batch_size, "job": self.job, "generate_kwargs": self.kwargs,
-                "eos_tokens": self.tokenizer.convert_ids_to_tokens(self.eos_ids),
-                "pad_token": self.tokenizer.pad_token, "chat_template_kwargs": self.spec.chat_template_kwargs,
-                "padding_side": self.tokenizer.padding_side, "prompt": list(PROMPT_TEMPLATES[self.job]),
-                "samples_per_question": self.k if self.job == "llm" else 1, "seeding": seeding,
-                "shard": f"{shard.index}/{shard.count}", "transformers": transformers.__version__,
-                "torch": torch.__version__}
+        return {
+            "model": self.spec.model,
+            "revision": self.spec.revision,
+            "dtype": "float16",
+            "device": device,
+            "model_path": str(Path(self.model_path).resolve()) if self.model_path else None,
+            "batch_size": self.batch_size,
+            "job": self.job,
+            "generate_kwargs": self.kwargs,
+            "eos_tokens": self.tokenizer.convert_ids_to_tokens(self.eos_ids),
+            "pad_token": self.tokenizer.pad_token,
+            "chat_template_kwargs": self.spec.chat_template_kwargs,
+            "padding_side": self.tokenizer.padding_side,
+            "prompt": list(PROMPT_TEMPLATES[self.job]),
+            "samples_per_question": self.k if self.job == "llm" else 1,
+            "seeding": seeding,
+            "shard": f"{shard.index}/{shard.count}",
+            "transformers": transformers.__version__,
+            "torch": torch.__version__,
+        }
 
 
 def read_inputs(path: str | Path) -> pd.DataFrame:
@@ -213,8 +244,16 @@ def drop_incomplete_units(path: Path, units: Sequence[Unit]) -> list[Unit]:
     return todo
 
 
-def run_job(runner: JobRunner, rows: pd.DataFrame, extra: Mapping[str, object], out_path: Path, device: str,
-            seeding: str, shard: Shard, seed: int = TARGET_SEED) -> None:
+def run_job(
+    runner: JobRunner,
+    rows: pd.DataFrame,
+    extra: Mapping[str, object],
+    out_path: Path,
+    device: str,
+    seeding: str,
+    shard: Shard,
+    seed: int = TARGET_SEED,
+) -> None:
     """Generate every unit of the shard that is not complete in ``out_path``; write the settings JSON."""
     units = seeding_units(rows, seeding, shard, seed)
     if runner.job == "conf":

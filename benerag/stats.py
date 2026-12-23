@@ -38,8 +38,9 @@ BOOTSTRAP_CHUNK = 100
 CI_PERCENTILES = (2.5, 97.5)
 
 
-def bootstrap_index_stream(rng: np.random.Generator, n: int, n_boot: int = BOOTSTRAP_REPLICATES,
-                           chunk: int = BOOTSTRAP_CHUNK) -> Iterator[np.ndarray]:
+def bootstrap_index_stream(
+    rng: np.random.Generator, n: int, n_boot: int = BOOTSTRAP_REPLICATES, chunk: int = BOOTSTRAP_CHUNK
+) -> Iterator[np.ndarray]:
     """Index blocks drawn from a given generator.
 
     Several bootstraps can share one generator: for example per-dataset intervals that resample the datasets one
@@ -50,8 +51,9 @@ def bootstrap_index_stream(rng: np.random.Generator, n: int, n_boot: int = BOOTS
         yield rng.integers(0, n, size=(min(chunk, n_boot - start), n))
 
 
-def bootstrap_index_blocks(n: int, n_boot: int = BOOTSTRAP_REPLICATES, seed: int = BOOTSTRAP_SEED,
-                           chunk: int = BOOTSTRAP_CHUNK) -> Iterator[np.ndarray]:
+def bootstrap_index_blocks(
+    n: int, n_boot: int = BOOTSTRAP_REPLICATES, seed: int = BOOTSTRAP_SEED, chunk: int = BOOTSTRAP_CHUNK
+) -> Iterator[np.ndarray]:
     """Yield (replicates x n) blocks of resampled question indices, ``chunk`` replicates at a time."""
     yield from bootstrap_index_stream(np.random.default_rng(seed), n, n_boot, chunk)
 
@@ -100,8 +102,13 @@ def _as_matrix(values: ArrayLike) -> np.ndarray:
     return matrix[:, None] if matrix.ndim == 1 else matrix
 
 
-def bootstrap_means(values: ArrayLike, n_boot: int = BOOTSTRAP_REPLICATES, seed: int = BOOTSTRAP_SEED,
-                    chunk: int = BOOTSTRAP_CHUNK, reducer: str = "gather") -> np.ndarray:
+def bootstrap_means(
+    values: ArrayLike,
+    n_boot: int = BOOTSTRAP_REPLICATES,
+    seed: int = BOOTSTRAP_SEED,
+    chunk: int = BOOTSTRAP_CHUNK,
+    reducer: str = "gather",
+) -> np.ndarray:
     """Replicate means (replicates x columns) of a (questions x columns) matrix or a 1-D vector."""
     matrix = _as_matrix(values)
     n = matrix.shape[0]
@@ -116,9 +123,13 @@ def percentile_ci(replicates: ArrayLike, percentiles: Sequence[float] = CI_PERCE
     return [float(low), float(high)]
 
 
-def paired_bootstrap_ci(diffs: Mapping[str, ArrayLike], n_boot: int = BOOTSTRAP_REPLICATES,
-                        seed: int = BOOTSTRAP_SEED, chunk: int = BOOTSTRAP_CHUNK,
-                        reducer: str = "gather") -> dict[str, dict[str, object]]:
+def paired_bootstrap_ci(
+    diffs: Mapping[str, ArrayLike],
+    n_boot: int = BOOTSTRAP_REPLICATES,
+    seed: int = BOOTSTRAP_SEED,
+    chunk: int = BOOTSTRAP_CHUNK,
+    reducer: str = "gather",
+) -> dict[str, dict[str, object]]:
     """Paired question bootstrap of Appendix A.3: mean and 95% percentile CI of each per-question difference, with
     shared replicates across differences.
 
@@ -129,8 +140,10 @@ def paired_bootstrap_ci(diffs: Mapping[str, ArrayLike], n_boot: int = BOOTSTRAP_
         return {}
     matrix = np.column_stack([np.asarray(diffs[name], dtype=float) for name in names])
     replicates = bootstrap_means(matrix, n_boot, seed, chunk, reducer)
-    return {name: {"mean": float(matrix[:, j].mean()), "ci95": percentile_ci(replicates[:, j])}
-            for j, name in enumerate(names)}
+    return {
+        name: {"mean": float(matrix[:, j].mean()), "ci95": percentile_ci(replicates[:, j])}
+        for j, name in enumerate(names)
+    }
 
 
 def seed_ttest(values: ArrayLike) -> tuple[float, float]:
@@ -165,9 +178,14 @@ class SeedSummary:
     pooled_ci95: list[float]
 
 
-def seed_bootstrap_summary(per_seed_diffs: Mapping[int, ArrayLike], n_boot: int = BOOTSTRAP_REPLICATES,
-                           seed: int = BOOTSTRAP_SEED, chunk: int = BOOTSTRAP_CHUNK, reducer: str = "gather",
-                           point_estimates: Mapping[int, float] | None = None) -> SeedSummary:
+def seed_bootstrap_summary(
+    per_seed_diffs: Mapping[int, ArrayLike],
+    n_boot: int = BOOTSTRAP_REPLICATES,
+    seed: int = BOOTSTRAP_SEED,
+    chunk: int = BOOTSTRAP_CHUNK,
+    reducer: str = "gather",
+    point_estimates: Mapping[int, float] | None = None,
+) -> SeedSummary:
     """Five-seed summary of a paired comparison (Appendices D.1 and G.4): per-seed paired CIs, seed mean / SD /
     t-test and the pooled CI of the seed-mean difference.
 
@@ -183,14 +201,21 @@ def seed_bootstrap_summary(per_seed_diffs: Mapping[int, ArrayLike], n_boot: int 
     replicates = bootstrap_means(matrix, n_boot, seed, chunk, reducer)
     k = len(seeds)
     pooled_rep = replicates[:, k]
-    gains = (np.array([float(point_estimates[s]) for s in seeds]) if point_estimates is not None
-             else np.array([columns[j].mean() for j in range(k)]))
+    gains = (
+        np.array([float(point_estimates[s]) for s in seeds])
+        if point_estimates is not None
+        else np.array([columns[j].mean() for j in range(k)])
+    )
     mean, sd = mean_sd(gains)
     t, p = seed_ttest(gains)
     return SeedSummary(
         seeds=seeds,
         per_seed_mean={s: float(gains[j]) for j, s in enumerate(seeds)},
         per_seed_ci95={s: percentile_ci(replicates[:, j]) for j, s in enumerate(seeds)},
-        mean=mean, sd=sd, t=t, p_two_sided=p, n_positive=int((gains > 0).sum()),
+        mean=mean,
+        sd=sd,
+        t=t,
+        p_two_sided=p,
+        n_positive=int((gains > 0).sum()),
         pooled_ci95=percentile_ci(pooled_rep),
     )

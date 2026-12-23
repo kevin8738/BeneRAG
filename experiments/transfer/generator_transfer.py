@@ -38,8 +38,11 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--frames-dir", default=str(transfer_dir("targets")))
     ap.add_argument("--scores-dir", default=str(transfer_dir("scores")))
     ap.add_argument("--benerag-test", default=str(score_file(run_stem("benerag"), "test")))
-    ap.add_argument("--qb-test", default=str(score_file(run_stem("qb"), "test")),
-                    help="question-only Q-B source test scores (apply to every target unchanged)")
+    ap.add_argument(
+        "--qb-test",
+        default=str(score_file(run_stem("qb"), "test")),
+        help="question-only Q-B source test scores (apply to every target unchanged)",
+    )
     ap.add_argument("--benerag-val", default=str(score_file(run_stem("benerag"), "val")))
     ap.add_argument("--out-dir", default=str(transfer_dir("results")))
     return ap.parse_args()
@@ -53,7 +56,9 @@ def outcomes(frames_dir: str | Path, name: str, qids: list[str]) -> tuple[np.nda
 
 def load_instances(args: argparse.Namespace, qids: list[str]) -> tuple[Instance, list[Instance]]:
     """The source with its BeneRAG test scores and every target with its BeneRAG, F-C and Q-B scores."""
-    source = Instance(SOURCE, *outcomes(args.frames_dir, SOURCE, qids), {"benerag": read_scores(args.benerag_test, qids)})
+    source = Instance(
+        SOURCE, *outcomes(args.frames_dir, SOURCE, qids), {"benerag": read_scores(args.benerag_test, qids)}
+    )
     question_only = read_scores(args.qb_test, qids)
     targets = []
     for name in TARGETS:
@@ -66,29 +71,78 @@ def load_instances(args: argparse.Namespace, qids: list[str]) -> tuple[Instance,
 def report(res: dict) -> list[str]:
     """Markdown summary of the printed quantities."""
     names, targets = res["instances"], res["instances"][1:]
-    lines = [f"# Zero-shot generator transfer (BeneRAG, tau {res['tau']:.2f})", "",
-             "## Frozen operating point (Tables 4 and 17)", ""]
-    lines += table(["Generator", "Always LLM", "Always RAG", "BeneRAG F1", "RR", "Benefit AUROC", "dF1 vs Always RAG",
-                    "dU_call vs Always RAG"],
-                   [[LABELS[n], num(f["always_llm_F1"]), num(f["always_rag_F1"]), num(f["F1"]), half_up(f["RR"]),
-                     num(f["benefit_AUROC"]), with_ci(f["dF1"], f["dF1_CI"]), with_ci(f["dU"], f["dU_CI"])]
-                    for n in names for f in [res["frozen"][n]]])
+    lines = [
+        f"# Zero-shot generator transfer (BeneRAG, tau {res['tau']:.2f})",
+        "",
+        "## Frozen operating point (Tables 4 and 17)",
+        "",
+    ]
+    lines += table(
+        [
+            "Generator",
+            "Always LLM",
+            "Always RAG",
+            "BeneRAG F1",
+            "RR",
+            "Benefit AUROC",
+            "dF1 vs Always RAG",
+            "dU_call vs Always RAG",
+        ],
+        [
+            [
+                LABELS[n],
+                num(f["always_llm_F1"]),
+                num(f["always_rag_F1"]),
+                num(f["F1"]),
+                half_up(f["RR"]),
+                num(f["benefit_AUROC"]),
+                with_ci(f["dF1"], f["dF1_CI"]),
+                with_ci(f["dU"], f["dU_CI"]),
+            ]
+            for n in names
+            for f in [res["frozen"][n]]
+        ],
+    )
     fc, qb = comparison_key("fc"), comparison_key("qb")
     lines += ["", "## Exact budgets: BeneRAG minus F-C (Table H.1) and minus Q-B at 50% (Appendix H.6)", ""]
-    lines += table(["Generator", "30%", "50%", "70%", "vs Q-B 50%"],
-                   [[LABELS[n], *(with_ci(c[b]["mean"], c[b]["ci95"]) for b in ("30%", "50%", "70%")),
-                     with_ci(q["50%"]["mean"], q["50%"]["ci95"])]
-                    for n in targets for c, q in [(res["budgets"][n][fc], res["budgets"][n][qb])]])
+    lines += table(
+        ["Generator", "30%", "50%", "70%", "vs Q-B 50%"],
+        [
+            [
+                LABELS[n],
+                *(with_ci(c[b]["mean"], c[b]["ci95"]) for b in ("30%", "50%", "70%")),
+                with_ci(q["50%"]["mean"], q["50%"]["ci95"]),
+            ]
+            for n in targets
+            for c, q in [(res["budgets"][n][fc], res["budgets"][n][qb])]
+        ],
+    )
     count_fc, count_qb = res["budget_counts"][fc], res["budget_counts"][qb]
-    lines += ["", f"BeneRAG minus F-C: CI above zero in {count_fc['ci_above_zero']} of {count_fc['of']} target-budget "
-                  f"cells, below zero in {count_fc['ci_below_zero']}.",
-              f"BeneRAG minus Q-B at 50%: point estimate above zero on {count_qb['point_above_zero']} of "
-              f"{count_qb['of']} targets, CI above zero on {count_qb['ci_above_zero']}.", "",
-              "## Threshold adaptation on 2,000 target labels, 50 splits (Table H.2)", ""]
-    lines += table(["Generator", *(f"{rule} dF1 (RR)" for rule in RULES), "oracle headroom"],
-                   [[LABELS[n], *(f"{signed(res['recalibration'][n][rule]['dF1_mean'])} "
-                                  f"({num(res['recalibration'][n][rule]['RR_mean'], 3)})" for rule in RULES),
-                     num(res["headroom"][n])] for n in targets])
+    lines += [
+        "",
+        f"BeneRAG minus F-C: CI above zero in {count_fc['ci_above_zero']} of {count_fc['of']} target-budget "
+        f"cells, below zero in {count_fc['ci_below_zero']}.",
+        f"BeneRAG minus Q-B at 50%: point estimate above zero on {count_qb['point_above_zero']} of "
+        f"{count_qb['of']} targets, CI above zero on {count_qb['ci_above_zero']}.",
+        "",
+        "## Threshold adaptation on 2,000 target labels, 50 splits (Table H.2)",
+        "",
+    ]
+    lines += table(
+        ["Generator", *(f"{rule} dF1 (RR)" for rule in RULES), "oracle headroom"],
+        [
+            [
+                LABELS[n],
+                *(
+                    f"{signed(res['recalibration'][n][rule]['dF1_mean'])} "
+                    f"({num(res['recalibration'][n][rule]['RR_mean'], 3)})"
+                    for rule in RULES
+                ),
+                num(res["headroom"][n]),
+            ]
+            for n in targets
+        ],
+    )
     return lines
 
 

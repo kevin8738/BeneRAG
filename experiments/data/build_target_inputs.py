@@ -30,9 +30,12 @@ def main() -> None:
     args = parser.parse_args()
     split = pd.read_csv(args.split, dtype=str)
     sets = question_sets(split)
-    meta = {"method": f"test = canonical test qids in split-file order; {', '.join(DRAWN_SETS)} = "
-                      f"default_rng({SET_SEED}).choice without replacement over the split's qids, drawn order",
-            "canonical_split_sha256": sha256_file(args.split), "sizes": {k: len(v) for k, v in sets.items()}}
+    meta = {
+        "method": f"test = canonical test qids in split-file order; {', '.join(DRAWN_SETS)} = "
+        f"default_rng({SET_SEED}).choice without replacement over the split's qids, drawn order",
+        "canonical_split_sha256": sha256_file(args.split),
+        "sizes": {k: len(v) for k, v in sets.items()},
+    }
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "qid_sets.json").write_text(json.dumps({"meta": meta, **sets}, indent=1) + "\n", encoding="utf-8")
     corpus = read_source_questions(args.corpus, ["qid", "dataset", "question"])

@@ -29,7 +29,9 @@ def test_own_answer_f1_matches_token_overlap():
 
 def test_read_records_skips_truncated_lines(tmp_path):
     path = tmp_path / "a.jsonl"
-    path.write_text(json.dumps({"qid": "1", "z": 1}) + "\n" + '{"qid": "2", "z"' + "\n" + json.dumps({"qid": "1", "z": 9}))
+    path.write_text(
+        json.dumps({"qid": "1", "z": 1}) + "\n" + '{"qid": "2", "z"' + "\n" + json.dumps({"qid": "1", "z": 9})
+    )
     assert read_records([path]) == {"1": {"qid": "1", "z": 1}}
 
 
@@ -44,8 +46,12 @@ def test_pooled_per_dataset_and_gains():
     lo, hi = per["squad_v1"]["BeneRAG"]["f1_ci"]
     assert lo <= per["squad_v1"]["BeneRAG"]["f1"] <= hi
     benerag = reference_policy("benerag", np.zeros(300), rag - llm, test, test, tau=0.0)
-    gains = benerag_gains(benerag, {"always_rag": fixed_policies(test)["always_rag"]}, test["dataset"].to_numpy(),
-                          {"pooled": ("always_rag",), "hotpot_qa": ("always_rag",)})
+    gains = benerag_gains(
+        benerag,
+        {"always_rag": fixed_policies(test)["always_rag"]},
+        test["dataset"].to_numpy(),
+        {"pooled": ("always_rag",), "hotpot_qa": ("always_rag",)},
+    )
     assert gains["pooled"]["BeneRAG - Always RAG F1"]["mean"] >= 0
     assert set(gains) == {"pooled", "hotpot_qa"} and set(gains["hotpot_qa"]) == {"BeneRAG - Always RAG F1"}
 
@@ -65,7 +71,12 @@ def test_scoring_aliases_and_majority():
 
 def test_greedy_substitution_fixed_decisions():
     test = pd.DataFrame({"qid": ["a", "b", "c"], "llm_f1": [0.0, 1.0, 0.0], "rag_f1": [1.0, 0.0, 1.0]})
-    out = greedy_substitution(test, ["['x']", "['y']", "['q']"], {"a": "x", "b": "z", "c": "w"},
-                              np.array([True, False, False]))
-    assert out["f1_always_llm"] == pytest.approx(1 / 3, abs=1e-4) and out["f1_always_rag"] == pytest.approx(2 / 3, abs=1e-4)
-    assert out["f1_benerag"] == pytest.approx(1 / 3, abs=1e-4) and out["label_change_rate"] == pytest.approx(1 / 3, abs=1e-4)
+    out = greedy_substitution(
+        test, ["['x']", "['y']", "['q']"], {"a": "x", "b": "z", "c": "w"}, np.array([True, False, False])
+    )
+    assert out["f1_always_llm"] == pytest.approx(1 / 3, abs=1e-4) and out["f1_always_rag"] == pytest.approx(
+        2 / 3, abs=1e-4
+    )
+    assert out["f1_benerag"] == pytest.approx(1 / 3, abs=1e-4) and out["label_change_rate"] == pytest.approx(
+        1 / 3, abs=1e-4
+    )

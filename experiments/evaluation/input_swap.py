@@ -38,10 +38,14 @@ from benerag.paths import canonical_split_path, evaluation_dir, run_stem
 from benerag.router.frame import read_split
 
 ESTIMATOR = "benerag"
-ROWS = (("original", "(a) original"), ("answer_swapped", "(b) answer block swapped"),
-        ("question_swapped", "(c) question swapped"), ("original_minus_answer_swapped", "(a) - (b)"),
-        ("within_decile_router", "within Q-B deciles: BeneRAG"),
-        ("within_decile_question_only", "within Q-B deciles: Q-B"))
+ROWS = (
+    ("original", "(a) original"),
+    ("answer_swapped", "(b) answer block swapped"),
+    ("question_swapped", "(c) question swapped"),
+    ("original_minus_answer_swapped", "(a) - (b)"),
+    ("within_decile_router", "within Q-B deciles: BeneRAG"),
+    ("within_decile_question_only", "within Q-B deciles: Q-B"),
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -62,8 +66,9 @@ def parse_args() -> argparse.Namespace:
 def test_rows(args: argparse.Namespace) -> pd.DataFrame:
     """Canonical test rows (text, dataset, outcomes) in split-file order."""
     order = [q for q, s in read_split(args.split_file).items() if s == "test"]
-    frame = pd.read_parquet(args.frame, columns=["qid", "split", "dataset", "text", "llm_f1", "rag_f1"],
-                            filters=[("split", "==", "test")])
+    frame = pd.read_parquet(
+        args.frame, columns=["qid", "split", "dataset", "text", "llm_f1", "rag_f1"], filters=[("split", "==", "test")]
+    )
     frame["qid"] = frame["qid"].astype(str)
     rows = frame.set_index("qid").reindex(order)
     if rows["text"].isna().any():
@@ -73,6 +78,7 @@ def test_rows(args: argparse.Namespace) -> pd.DataFrame:
 
 def score(args: argparse.Namespace) -> None:
     from benerag.router.score import score_checkpoint
+
     rows = test_rows(args)
     texts = rows["text"].tolist()
     partner, ok = within_dataset_derangement(rows["dataset"].to_numpy())
@@ -84,10 +90,17 @@ def score(args: argparse.Namespace) -> None:
     gap = float(np.abs(original - stored).max())
     if gap > args.gate_tol:
         raise SystemExit(f"rescored original differs from the stored scores by {gap:.3g}")
-    table = pd.DataFrame({"qid": rows["qid"], "partner_qid": rows["qid"].to_numpy()[partner], "dataset": rows["dataset"],
-                          "stored": stored, "score_a": original,
-                          "score_b": score_checkpoint(args.checkpoint, answer_swapped, args.device),
-                          "score_c": score_checkpoint(args.checkpoint, question_swapped, args.device)})
+    table = pd.DataFrame(
+        {
+            "qid": rows["qid"],
+            "partner_qid": rows["qid"].to_numpy()[partner],
+            "dataset": rows["dataset"],
+            "stored": stored,
+            "score_a": original,
+            "score_b": score_checkpoint(args.checkpoint, answer_swapped, args.device),
+            "score_c": score_checkpoint(args.checkpoint, question_swapped, args.device),
+        }
+    )
     args.swap_dir.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.swap_dir / f"swap_scores_{ESTIMATOR}.csv", index=False)
 
@@ -100,14 +113,24 @@ def analyze(args: argparse.Namespace) -> None:
     swap = pd.read_csv(args.swap_dir / f"swap_scores_{ESTIMATOR}.csv", dtype={"qid": str, "partner_qid": str})
     if swap["qid"].tolist() != rows["qid"].tolist():
         raise SystemExit(f"swap scores of {ESTIMATOR} are not in canonical test order")
-    swaps = {"original": swap["score_a"].to_numpy(float), "answer_swapped": swap["score_b"].to_numpy(float),
-             "question_swapped": swap["score_c"].to_numpy(float)}
+    swaps = {
+        "original": swap["score_a"].to_numpy(float),
+        "answer_swapped": swap["score_b"].to_numpy(float),
+        "question_swapped": swap["score_c"].to_numpy(float),
+    }
     stored = registry.scores(run_stem(ESTIMATOR), "test", rows["qid"])
-    result = {"n": len(rows), "router": run_stem(ESTIMATOR),
-              **input_swap_analysis(labels, stored, question_only, swaps)}
-    lines = markdown_table(["Quantity", "point [95% CI]"],
-                           [[label, f"{result[key]['point']:.4f} [{result[key]['ci95'][0]:.4f}, "
-                                    f"{result[key]['ci95'][1]:.4f}]"] for key, label in ROWS])
+    result = {
+        "n": len(rows),
+        "router": run_stem(ESTIMATOR),
+        **input_swap_analysis(labels, stored, question_only, swaps),
+    }
+    lines = markdown_table(
+        ["Quantity", "point [95% CI]"],
+        [
+            [label, f"{result[key]['point']:.4f} [{result[key]['ci95'][0]:.4f}, {result[key]['ci95'][1]:.4f}]"]
+            for key, label in ROWS
+        ],
+    )
     write_result(args.out_dir, "input_swap", result, "Question-conditioned input swaps", lines)
 
 

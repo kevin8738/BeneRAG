@@ -14,7 +14,6 @@ import numpy as np
 from benerag.data.shared_corpus import contains_gold
 
 
-def containment_rate(contexts: Mapping[str, str], gold_answers: Mapping[str, object],
-                     qids: Sequence[str]) -> float:
+def containment_rate(contexts: Mapping[str, str], gold_answers: Mapping[str, object], qids: Sequence[str]) -> float:
     """Share of ``qids`` whose context contains a gold answer."""
     return float(np.mean([contains_gold(contexts[q], gold_answers[q]) for q in qids]))

@@ -184,8 +184,10 @@ class ScoreRegistry:
         def resolve(path: str | None) -> Path | None:
             return None if path is None else (Path(path) if Path(path).is_absolute() else base / path)
 
-        entries = {stem: ScoreSource(resolve(spec.get("val")), resolve(spec.get("test")), spec.get("column", "score"))
-                   for stem, spec in read_json(map_path).items()}
+        entries = {
+            stem: ScoreSource(resolve(spec.get("val")), resolve(spec.get("test")), spec.get("column", "score"))
+            for stem, spec in read_json(map_path).items()
+        }
         return cls(root, entries)
 
     def source(self, stem: str) -> ScoreSource:
@@ -259,8 +261,11 @@ def append_records(path: str | Path, records: Iterable[Mapping[str, Any]]) -> No
         os.fsync(stream.fileno())
 
 
-def read_branch_outputs(path: str | Path, qids: Sequence[str] | pd.Series | None = None,
-                        columns: Sequence[str] = ("qid", "gold_answers", "llm_answers", "rag_answer")) -> pd.DataFrame:
+def read_branch_outputs(
+    path: str | Path,
+    qids: Sequence[str] | pd.Series | None = None,
+    columns: Sequence[str] = ("qid", "gold_answers", "llm_answers", "rag_answer"),
+) -> pd.DataFrame:
     """Columns of a merged branch-output CSV (empty cells kept as empty strings), restricted to and ordered by
     ``qids`` when given. ``llm_answers`` holds the JSON list of sampled no-retrieval answers."""
     table = pd.read_csv(path, usecols=list(columns), dtype={"qid": str}, keep_default_na=False)

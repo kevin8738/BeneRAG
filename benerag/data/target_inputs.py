@@ -30,12 +30,16 @@ def question_sets(split: pd.DataFrame) -> dict[str, list[str]]:
     return sets
 
 
-def input_rows(sets: Mapping[str, list[str]], corpus: pd.DataFrame,
-               contexts: Mapping[str, str]) -> Iterator[dict]:
+def input_rows(sets: Mapping[str, list[str]], corpus: pd.DataFrame, contexts: Mapping[str, str]) -> Iterator[dict]:
     """Generator input rows (``qid``, ``set``, ``dataset``, ``question``, ``context``) set by set; ``corpus`` is
     the source question table."""
     table = corpus.drop_duplicates("qid").set_index("qid")
     for name in SET_ORDER:
         for qid in sets[name]:
-            yield {"qid": qid, "set": name, "dataset": table.at[qid, "dataset"],
-                   "question": table.at[qid, "question"], "context": contexts[qid]}
+            yield {
+                "qid": qid,
+                "set": name,
+                "dataset": table.at[qid, "dataset"],
+                "question": table.at[qid, "question"],
+                "context": contexts[qid],
+            }

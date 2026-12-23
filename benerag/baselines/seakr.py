@@ -114,21 +114,38 @@ class SeaKRProbe:
         self._synchronize()
         elapsed = time.perf_counter() - start
         uncertainty = self._uncertainty(output.hidden_states[-1])
-        sequences = output.sequences[:, encoded["input_ids"].shape[1]:]
+        sequences = output.sequences[:, encoded["input_ids"].shape[1] :]
         lengths, capped = generated_lengths(sequences.tolist(), self.eos_ids)
         samples = [text.strip() for text in self.tokenizer.batch_decode(sequences, skip_special_tokens=True)]
-        return {"base_uncertainty": uncertainty, "n_steps": len(output.hidden_states),
-                "prompt_tokens": int(encoded["attention_mask"].sum().item()), "gen_tokens": lengths,
-                "hit_max": capped, "samples": samples, "elapsed_s": elapsed}
+        return {
+            "base_uncertainty": uncertainty,
+            "n_steps": len(output.hidden_states),
+            "prompt_tokens": int(encoded["attention_mask"].sum().item()),
+            "gen_tokens": lengths,
+            "hit_max": capped,
+            "samples": samples,
+            "elapsed_s": elapsed,
+        }
 
 
 def probe_record(qid: str, idx: int, dataset: str, result: dict[str, Any], shard: int, worker: str) -> dict:
     """JSONL record of one probed question (decision at the fixed delta)."""
-    return {"qid": qid, "idx": int(idx), "dataset": dataset, "base_uncertainty": result["base_uncertainty"],
-            "did_retrieve": int(result["base_uncertainty"] > UNCERTAINTY_DELTA), "n_steps": result["n_steps"],
-            "prompt_tokens": result["prompt_tokens"], "gen_tokens": result["gen_tokens"],
-            "hit_max": result["hit_max"], "samples": result["samples"], "elapsed_s": round(result["elapsed_s"], 4),
-            "seed": qwen.SEED_BASE + int(idx), "shard": shard, "worker": worker}
+    return {
+        "qid": qid,
+        "idx": int(idx),
+        "dataset": dataset,
+        "base_uncertainty": result["base_uncertainty"],
+        "did_retrieve": int(result["base_uncertainty"] > UNCERTAINTY_DELTA),
+        "n_steps": result["n_steps"],
+        "prompt_tokens": result["prompt_tokens"],
+        "gen_tokens": result["gen_tokens"],
+        "hit_max": result["hit_max"],
+        "samples": result["samples"],
+        "elapsed_s": round(result["elapsed_s"], 4),
+        "seed": qwen.SEED_BASE + int(idx),
+        "shard": shard,
+        "worker": worker,
+    }
 
 
 def parse_shards(spec: str, num_shards: int) -> list[int]:
@@ -144,8 +161,9 @@ def parse_shards(spec: str, num_shards: int) -> list[int]:
     return shards
 
 
-def merge_probe_records(records_by_file: Sequence[Sequence[dict]], qids: Sequence[str],
-                        allow_identical_duplicates: bool = False) -> tuple[list[dict], int]:
+def merge_probe_records(
+    records_by_file: Sequence[Sequence[dict]], qids: Sequence[str], allow_identical_duplicates: bool = False
+) -> tuple[list[dict], int]:
     """Probe records in the order of ``qids`` (first record per qid) and the number of duplicates dropped.
 
     Duplicates with a different uncertainty, any duplicate unless allowed, and missing qids raise.

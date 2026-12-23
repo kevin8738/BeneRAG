@@ -75,7 +75,9 @@ def request_manifest(path: Path, n: int) -> dict:
     return {"n": n, "requests_sha256": sha256_file(path), "judge_model": JUDGE_MODEL, "params": JUDGE_PARAMS}
 
 
-def checked_judgments(args: argparse.Namespace, requests: list[dict], *, preparing: bool = False) -> tuple[str, list[dict]]:
+def checked_judgments(
+    args: argparse.Namespace, requests: list[dict], *, preparing: bool = False
+) -> tuple[str, list[dict]]:
     """Bind every judgment to the current answers, A/B order, prompts and judge settings."""
     if not preparing:
         manifest = read_json(args.requests.with_suffix(".manifest.json"))
@@ -89,9 +91,15 @@ def checked_judgments(args: argparse.Namespace, requests: list[dict], *, prepari
         raise ValueError("Duplicate question IDs in judge requests.")
     for record in records:
         qid = record.get("qid")
-        if (record.get("run_sha256") != digest or qid not in expected or qid in seen
-                or record.get("llm_is_A") != expected[qid]):
-            raise ValueError(f"{args.judgments}: duplicate or incompatible judgment for {qid}. Use a new output directory.")
+        if (
+            record.get("run_sha256") != digest
+            or qid not in expected
+            or qid in seen
+            or record.get("llm_is_A") != expected[qid]
+        ):
+            raise ValueError(
+                f"{args.judgments}: duplicate or incompatible judgment for {qid}. Use a new output directory."
+            )
         if any(record.get(field) not in (0, 1, 2) for field in ("llm_rating", "rag_rating")):
             raise ValueError(f"{args.judgments}: invalid rating for {qid}")
         seen.add(qid)
@@ -149,19 +157,28 @@ def score(args: argparse.Namespace) -> None:
     for seed in SEEDS:
         use, taus[seed] = frozen_decisions(registry, val, test, seed=seed)
         per_seed[seed] = policy_judgments(judged, pd.Series(use, index=test["qid"]).loc[judged["qid"]].to_numpy())
-    result = {"router_free": router_free_metrics(judged, token_benefit), "mean5": seed_mean(per_seed), "taus": taus,
-              "judgments_sha256": sha256_file(args.judgments)}
+    result = {
+        "router_free": router_free_metrics(judged, token_benefit),
+        "mean5": seed_mean(per_seed),
+        "taus": taus,
+        "judgments_sha256": sha256_file(args.judgments),
+    }
     rf, m5 = result["router_free"], result["mean5"]
-    lines = [f"Token-F1 vs judge benefit-label agreement {rf['benefit_label_agreement']:.4f}.", "",
-             "| Policy | semantic (all) | lenient (all) |", "|---|---|---|",
-             f"| Always LLM | {rf['Always LLM semantic']:.4f} | {rf['Always LLM lenient']:.4f} |",
-             f"| Always RAG | {rf['Always RAG semantic']:.4f} | {rf['Always RAG lenient']:.4f} |",
-             f"| BeneRAG (5-seed mean) | {m5['semantic all BeneRAG']:.4f} | {m5['lenient all BeneRAG']:.4f} |", "",
-             f"Skipped subset (mean n {m5['n_skip']:.1f}): Always RAG {m5['semantic skipped Always RAG']:.4f} / "
-             f"{m5['lenient skipped Always RAG']:.4f}, BeneRAG {m5['semantic skipped BeneRAG']:.4f} / "
-             f"{m5['lenient skipped BeneRAG']:.4f}.",
-             f"Invoked subset (mean n {m5['n_invoke']:.1f}): {m5['semantic invoked BeneRAG']:.4f} / "
-             f"{m5['lenient invoked BeneRAG']:.4f}."]
+    lines = [
+        f"Token-F1 vs judge benefit-label agreement {rf['benefit_label_agreement']:.4f}.",
+        "",
+        "| Policy | semantic (all) | lenient (all) |",
+        "|---|---|---|",
+        f"| Always LLM | {rf['Always LLM semantic']:.4f} | {rf['Always LLM lenient']:.4f} |",
+        f"| Always RAG | {rf['Always RAG semantic']:.4f} | {rf['Always RAG lenient']:.4f} |",
+        f"| BeneRAG (5-seed mean) | {m5['semantic all BeneRAG']:.4f} | {m5['lenient all BeneRAG']:.4f} |",
+        "",
+        f"Skipped subset (mean n {m5['n_skip']:.1f}): Always RAG {m5['semantic skipped Always RAG']:.4f} / "
+        f"{m5['lenient skipped Always RAG']:.4f}, BeneRAG {m5['semantic skipped BeneRAG']:.4f} / "
+        f"{m5['lenient skipped BeneRAG']:.4f}.",
+        f"Invoked subset (mean n {m5['n_invoke']:.1f}): {m5['semantic invoked BeneRAG']:.4f} / "
+        f"{m5['lenient invoked BeneRAG']:.4f}.",
+    ]
     write_result(args.out_dir, "semantic_judge", result, "GPT-4.1 semantic re-evaluation", lines)
 
 

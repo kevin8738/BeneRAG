@@ -37,11 +37,19 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--branches", type=Path, default=merged_branch_outputs_path())
     ap.add_argument("--frame", type=Path, default=canonical_frame_path())
     ap.add_argument("--contexts", type=Path, default=distractor_contexts_path())
-    ap.add_argument("--rates", type=Path, default=cost_dir("retrieval_rates.json"),
-                    help="JSON {method: RR} (experiments/cost/retrieval_rates.py)")
+    ap.add_argument(
+        "--rates",
+        type=Path,
+        default=cost_dir("retrieval_rates.json"),
+        help="JSON {method: RR} (experiments/cost/retrieval_rates.py)",
+    )
     ap.add_argument("--seakr-probes", type=Path, default=baselines_dir("seakr", "seakr_probes_test.jsonl"))
-    ap.add_argument("--rowen-overhead", type=Path, default=baselines_dir("rowen", "rowen_token_overhead.json"),
-                    help="Rowen-CL tokens per question (experiments/baselines/rowen_token_overhead.py)")
+    ap.add_argument(
+        "--rowen-overhead",
+        type=Path,
+        default=baselines_dir("rowen", "rowen_token_overhead.json"),
+        help="Rowen-CL tokens per question (experiments/baselines/rowen_token_overhead.py)",
+    )
     ap.add_argument("--tokens", type=Path, help="reuse a per-question token CSV instead of tokenizing")
     ap.add_argument("--out", type=Path, default=cost_dir("token_accounting"))
     return ap.parse_args()
@@ -59,7 +67,7 @@ def test_questions(branches: Path, frame: Path) -> pd.DataFrame:
 
 def load_contexts(path: Path, qids: set[str]) -> dict[str, str]:
     """Retrieval context per qid, truncated as in generation."""
-    return {str(r["qid"]): r["context"][:accounting.CONTEXT_CHARS] for r in iter_jsonl(path) if str(r["qid"]) in qids}
+    return {str(r["qid"]): r["context"][: accounting.CONTEXT_CHARS] for r in iter_jsonl(path) if str(r["qid"]) in qids}
 
 
 def count_tokens(args: argparse.Namespace) -> tuple[pd.DataFrame, dict]:
@@ -89,9 +97,18 @@ def main() -> None:
 
     write_table(args.out / "per_question_tokens.csv", tokens)
     write_table(args.out / "table15.csv", table)
-    write_json(args.out / "components.json", {
-        "components": components.as_dict(), "input_weight": accounting.INPUT_WEIGHT, "n_test": int(len(tokens)),
-        "seakr_probe_tokens": vars(probes), "rowen_overhead": dict(zip(("input_tokens", "output_tokens"), rowen, strict=True)), "retrieval_rates": rates, **meta})
+    write_json(
+        args.out / "components.json",
+        {
+            "components": components.as_dict(),
+            "input_weight": accounting.INPUT_WEIGHT,
+            "n_test": int(len(tokens)),
+            "seakr_probe_tokens": vars(probes),
+            "rowen_overhead": dict(zip(("input_tokens", "output_tokens"), rowen, strict=True)),
+            "retrieval_rates": rates,
+            **meta,
+        },
+    )
     markdown = accounting.markdown_table(table)
     (args.out / "table15.md").write_text(markdown + "\n", encoding="utf-8")
     print(markdown)

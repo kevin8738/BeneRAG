@@ -24,7 +24,7 @@ def final_answer(samples: Sequence[str], k: int = K_SAMPLES) -> str:
 
 def split_samples(texts: Sequence[str], n_rows: int, k: int) -> list[list[str]]:
     """Group ``n_rows * k`` decoded sequences into stripped per-row sample lists (row-major, as ``generate`` returns)."""
-    return [[t.strip() for t in texts[i * k:(i + 1) * k]] for i in range(n_rows)]
+    return [[t.strip() for t in texts[i * k : (i + 1) * k]] for i in range(n_rows)]
 
 
 def llm_record(qid: str, samples: list[str]) -> dict:
@@ -45,8 +45,13 @@ def rag_record(qid: str, text: str) -> dict:
     return {"qid": qid, "answer": text.strip()}
 
 
-def job_records(job: str, qids: Sequence[str], texts: Sequence[str], k: int,
-                parse: Callable[[object], float] | None = parse_first_token) -> list[dict]:
+def job_records(
+    job: str,
+    qids: Sequence[str],
+    texts: Sequence[str],
+    k: int,
+    parse: Callable[[object], float] | None = parse_first_token,
+) -> list[dict]:
     """Records of one generated batch (``texts`` from ``generate``: ``k`` sequences per row for ``llm``)."""
     if job == "llm":
         return [llm_record(q, s) for q, s in zip(qids, split_samples(texts, len(qids), k), strict=True)]
@@ -80,7 +85,9 @@ def bind_generation(output: Path, settings: dict, inputs: Iterable[tuple]) -> No
     path = settings_path(output)
     if output.exists():
         if not path.exists() or read_json(path) != run:
-            raise ValueError(f"Cannot resume {output}: missing or different generation settings or inputs. Use a new --out.")
+            raise ValueError(
+                f"Cannot resume {output}: missing or different generation settings or inputs. Use a new --out."
+            )
     else:
         write_json(path, run)
 

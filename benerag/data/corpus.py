@@ -62,8 +62,9 @@ def read_split_labels(path: str | Path) -> pd.DataFrame:
     return frame[["qid", "y_benefit"]]
 
 
-def stratified_split(labels: pd.DataFrame, seed: int = SPLIT_SEED, label: str = "y_benefit",
-                     test_size: int = TEST_SIZE) -> pd.DataFrame:
+def stratified_split(
+    labels: pd.DataFrame, seed: int = SPLIT_SEED, label: str = "y_benefit", test_size: int = TEST_SIZE
+) -> pd.DataFrame:
     """Canonical split of Appendix A.3: membership (``qid``, ``split``) sorted by qid.
 
     ``labels`` holds every corpus question in corpus order. 80:20 train/test and then 80:20 train/val, both stratified

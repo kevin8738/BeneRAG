@@ -61,20 +61,35 @@ def generate(args: argparse.Namespace) -> None:
     out_path = args.out_dir / f"rowen_shard{args.shard}of{args.num_shards}_{args.worker}.jsonl"
     done = set(read_records(expand_paths([args.out_dir / "rowen_shard*.jsonl"])))
     size = rowen.BATCH_SIZE
-    batches = [b for b in rowen.batch_indices(len(rows), args.shard, args.num_shards)
-               if not set(rows["qid"].iloc[b * size:(b + 1) * size]) <= done]
+    batches = [
+        b
+        for b in rowen.batch_indices(len(rows), args.shard, args.num_shards)
+        if not set(rows["qid"].iloc[b * size : (b + 1) * size]) <= done
+    ]
     generator = rowen.RowenGenerator(args.device)
     gpu = torch.cuda.get_device_name(args.device) if str(args.device).startswith("cuda") else "cpu"
     for b in batches:
-        batch = rows.iloc[b * size:(b + 1) * size]
+        batch = rows.iloc[b * size : (b + 1) * size]
         torch.manual_seed(SEED_BASE + b)
         start = time.time()
         results = rowen.rowen_batch(generator, [str(q) for q in batch["question"]])
         seconds = round(time.time() - start, 3)
-        meta = {"batch": b, "seed": SEED_BASE + b, "batch_size": len(batch), "batch_seconds": seconds,
-                "worker": args.worker, "device": args.device, "gpu_name": gpu}
-        append_records(out_path, [{"qid": row.qid, "dataset": row.dataset, "split": row.split, **result, **meta}
-                                  for row, result in zip(batch.itertuples(index=False), results, strict=True)])
+        meta = {
+            "batch": b,
+            "seed": SEED_BASE + b,
+            "batch_size": len(batch),
+            "batch_seconds": seconds,
+            "worker": args.worker,
+            "device": args.device,
+            "gpu_name": gpu,
+        }
+        append_records(
+            out_path,
+            [
+                {"qid": row.qid, "dataset": row.dataset, "split": row.split, **result, **meta}
+                for row, result in zip(batch.itertuples(index=False), results, strict=True)
+            ],
+        )
         print(f"batch {b}: {seconds:.1f}s for {len(batch)} questions")
 
 

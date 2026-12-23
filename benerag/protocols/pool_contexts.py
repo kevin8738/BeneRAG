@@ -76,12 +76,27 @@ POOL_CONTEXT_SPECS: dict[str, PoolContextSpec] = {
 }
 
 
-def spec_context(pool: DistractorPool, own_chunks: list[str], question: object, spec: PoolContextSpec,
-                 excluded_owner: int, filtered: set[str] | None = None,
-                 pool_scores: np.ndarray | None = None) -> ContextAssembly:
+def spec_context(
+    pool: DistractorPool,
+    own_chunks: list[str],
+    question: object,
+    spec: PoolContextSpec,
+    excluded_owner: int,
+    filtered: set[str] | None = None,
+    pool_scores: np.ndarray | None = None,
+) -> ContextAssembly:
     """Candidate pool and context of one question under a variant's ratio, top-k and character cut."""
-    return assemble_context(pool, own_chunks, question, excluded_owner, filtered, pool_scores,
-                            ratio=spec.distractor_ratio, top_k=spec.top_k, max_chars=spec.max_chars)
+    return assemble_context(
+        pool,
+        own_chunks,
+        question,
+        excluded_owner,
+        filtered,
+        pool_scores,
+        ratio=spec.distractor_ratio,
+        top_k=spec.top_k,
+        max_chars=spec.max_chars,
+    )
 
 
 def supporting_paragraph_indices(paragraphs: Sequence[str], titles: Sequence[str]) -> list[int]:
@@ -114,8 +129,9 @@ def drop_supporting_paragraph(document: object, titles: Sequence[str], rng: np.r
     return EditedDocument(original=original, edited=edited, paragraphs=tuple(paragraphs), dropped=dropped)
 
 
-def question_rows(source: pd.DataFrame, spec: PoolContextSpec,
-                  supporting_titles: Mapping[str, Sequence[str]] | None = None) -> pd.DataFrame:
+def question_rows(
+    source: pd.DataFrame, spec: PoolContextSpec, supporting_titles: Mapping[str, Sequence[str]] | None = None
+) -> pd.DataFrame:
     """Questions of a spec (columns qid, dataset, question, document, original_document), in builder order."""
     rows = source[["qid", "dataset", "question", "source_document"]].copy()
     if spec.dataset is not None:
@@ -125,14 +141,20 @@ def question_rows(source: pd.DataFrame, spec: PoolContextSpec,
         if supporting_titles is None:
             raise ValueError("the partial-evidence spec needs the supporting titles")
         rng = np.random.default_rng(DROP_SEED)
-        rows["source_document"] = [drop_supporting_paragraph(d, supporting_titles.get(q, []), rng).edited
-                                   for q, d in zip(rows["qid"], rows["original_document"], strict=True)]
+        rows["source_document"] = [
+            drop_supporting_paragraph(d, supporting_titles.get(q, []), rng).edited
+            for q, d in zip(rows["qid"], rows["original_document"], strict=True)
+        ]
     return rows.rename(columns={"source_document": "document"})
 
 
-def build_pool_contexts(questions: pd.DataFrame, corpus: pd.DataFrame, spec: PoolContextSpec,
-                        supporting_titles: Mapping[str, Sequence[str]] | None = None,
-                        progress: Callable[[str, int], None] | None = None) -> list[dict[str, str]]:
+def build_pool_contexts(
+    questions: pd.DataFrame,
+    corpus: pd.DataFrame,
+    spec: PoolContextSpec,
+    supporting_titles: Mapping[str, Sequence[str]] | None = None,
+    progress: Callable[[str, int], None] | None = None,
+) -> list[dict[str, str]]:
     """``{qid, context}`` records of a spec, dataset by dataset (sorted names), questions in table order.
 
     ``questions`` has columns qid, dataset, question, source_document; ``corpus`` supplies the documents each
@@ -150,8 +172,14 @@ def build_pool_contexts(questions: pd.DataFrame, corpus: pd.DataFrame, spec: Poo
     return records
 
 
-def rule_exclusions(rule: ExclusionRule, document: str, original_document: str, own_chunks: list[str],
-                    original_chunks: list[str], doc_index: Mapping[str, int]) -> tuple[int, set[str]]:
+def rule_exclusions(
+    rule: ExclusionRule,
+    document: str,
+    original_document: str,
+    own_chunks: list[str],
+    original_chunks: list[str],
+    doc_index: Mapping[str, int],
+) -> tuple[int, set[str]]:
     """Excluded pool owner and filtered chunk texts of an exclusion rule."""
     texts = {"document": (document, own_chunks), "original_document": (original_document, original_chunks)}
     return doc_index.get(texts[rule.owner_key][0], NO_DOCUMENT), set(texts[rule.filter_chunks][1])
@@ -161,7 +189,6 @@ def _row_context(pool: DistractorPool, row: object, spec: PoolContextSpec, rule:
     own = document_chunks(row.document, spec.chunking)
     if not own:
         return ""
-    original = own if row.original_document == row.document else document_chunks(row.original_document,
-                                                                                    spec.chunking)
+    original = own if row.original_document == row.document else document_chunks(row.original_document, spec.chunking)
     excluded, filtered = rule_exclusions(rule, row.document, row.original_document, own, original, pool.doc_index)
     return spec_context(pool, own, row.question, spec, excluded, filtered=filtered).context

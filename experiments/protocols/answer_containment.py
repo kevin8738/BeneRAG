@@ -31,8 +31,10 @@ def main() -> None:
     parser.add_argument("--out", default=str(protocol_results_dir() / "answer_containment.json"))
     args = parser.parse_args()
 
-    specs = args.contexts or [f"canonical={protocol_context_path('canonical_dist5')}",
-                              f"bge_pool={protocol_context_path('bge_pool_test')}"]
+    specs = args.contexts or [
+        f"canonical={protocol_context_path('canonical_dist5')}",
+        f"bge_pool={protocol_context_path('bge_pool_test')}",
+    ]
     gold = read_gold(args.corpus)
     test = [q for q, s in read_split(args.split).items() if s == "test"]
     result = {}

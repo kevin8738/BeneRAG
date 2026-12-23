@@ -29,8 +29,10 @@ from benerag.paths import (
 from benerag.router.frame import read_split
 
 # Default raw-output directory and merged CSV of each branch generator.
-DEFAULT_PATHS = {"qwen35_9b": (raw_branches_dir, merged_branch_outputs_path),
-                 "qwen25_7b": (qwen25_raw_dir, qwen25_branch_outputs_path)}
+DEFAULT_PATHS = {
+    "qwen35_9b": (raw_branches_dir, merged_branch_outputs_path),
+    "qwen25_7b": (qwen25_raw_dir, qwen25_branch_outputs_path),
+}
 
 
 def main() -> None:
@@ -45,16 +47,19 @@ def main() -> None:
     raw_dir, out = args.raw_dir or raw_dir_of(), args.out or out_of()
     split = read_split(args.split)
     spec = GENERATORS[args.generator]
-    problems = check_generation_settings(raw_dir, source_settings_check(args.generator), list(spec.eos_tokens),
-                                         spec.model, spec.revision)
+    problems = check_generation_settings(
+        raw_dir, source_settings_check(args.generator), list(spec.eos_tokens), spec.model, spec.revision
+    )
     if problems:
         raise SystemExit("generation settings differ:\n  " + "\n  ".join(problems))
     raw = load_raw_branches(raw_dir, set(split))
     questions = split_rows(read_source_questions(args.corpus, QUESTION_COLUMNS), split)
     merged = merge_branch_outputs(questions, raw)
     write_table(out, merged)
-    write_json(out.with_suffix(".manifest.json"),
-               {"generator": args.generator, "rows": len(merged), "sha256": sha256_file(out)})
+    write_json(
+        out.with_suffix(".manifest.json"),
+        {"generator": args.generator, "rows": len(merged), "sha256": sha256_file(out)},
+    )
 
 
 if __name__ == "__main__":

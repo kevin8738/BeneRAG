@@ -48,11 +48,22 @@ def main() -> None:
         path = Path(args.scores_dir) / f"{name}_test.csv"
         scores = {s: read_score_column(path, target_column(s), qids) for s in seeds}
         results[name] = seed_summary(frame["llm_f1"].to_numpy(float), frame["rag_f1"].to_numpy(float), scores, taus)
-    rows = [[LABELS[n], f"{signed(r['dF1_mean'])} +- {num(r['dF1_sd'])}", f"{r['p_two_sided']:.3g}",
-             f"{r['n_pos']}/{len(seeds)}"] for n, r in results.items()]
-    lines = ["# Frozen BeneRAG transfer over training seeds", "",
-             "Thresholds: " + ", ".join(f"seed {s} {t:.2f}" for s, t in taus.items()), "",
-             *table(["Target", "dF1 vs Always RAG (mean +- SD)", "t-test p", "seeds > 0"], rows)]
+    rows = [
+        [
+            LABELS[n],
+            f"{signed(r['dF1_mean'])} +- {num(r['dF1_sd'])}",
+            f"{r['p_two_sided']:.3g}",
+            f"{r['n_pos']}/{len(seeds)}",
+        ]
+        for n, r in results.items()
+    ]
+    lines = [
+        "# Frozen BeneRAG transfer over training seeds",
+        "",
+        "Thresholds: " + ", ".join(f"seed {s} {t:.2f}" for s, t in taus.items()),
+        "",
+        *table(["Target", "dF1 vs Always RAG (mean +- SD)", "t-test p", "seeds > 0"], rows),
+    ]
     path = write_report(args.out_dir, "seed_transfer", {"taus": taus, "targets": results}, lines)
     print(f"wrote {path}")
 

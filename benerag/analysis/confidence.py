@@ -1,15 +1,15 @@
 """Confidence calibration, estimator calibration, label stability and the confidence-input ablation (Appendix F.1).
 
-  verbalized confidence  c_conf against correctness (token F1 >= 0.5) of the first sampled answer it rates: ten
-                         equal-width bins (ECE), AUROC, mean confidence vs accuracy
-  estimator calibration  the router's sigmoid score b_theta against z_ben: ten-bin ECE and Brier score, against the
-                         Brier score of the constant empirical benefit rate
-  label stability        on every record: the benefit label when the majority of samples 1-3 is replaced by the
-                         majority of samples 3-5 or by sample 4 or 5 alone (agreement, Cohen's kappa), margins
-                         0 / 0.10 vs 0.05, and the share of positive labels flagged by an answer-form proxy
-  confidence ablation    BeneRAG with the full input minus the run without the confidence line (the confidence
-                         contribution to Table 11): benefit and harm AUROC differences with paired question-bootstrap
-                         CIs (B = 10,000, seed 42)
+verbalized confidence  c_conf against correctness (token F1 >= 0.5) of the first sampled answer it rates: ten
+                       equal-width bins (ECE), AUROC, mean confidence vs accuracy
+estimator calibration  the router's sigmoid score b_theta against z_ben: ten-bin ECE and Brier score, against the
+                       Brier score of the constant empirical benefit rate
+label stability        on every record: the benefit label when the majority of samples 1-3 is replaced by the
+                       majority of samples 3-5 or by sample 4 or 5 alone (agreement, Cohen's kappa), margins
+                       0 / 0.10 vs 0.05, and the share of positive labels flagged by an answer-form proxy
+confidence ablation    BeneRAG with the full input minus the run without the confidence line (the confidence
+                       contribution to Table 11): benefit and harm AUROC differences with paired question-bootstrap
+                       CIs (B = 10,000, seed 42)
 """
 
 from __future__ import annotations
@@ -44,8 +44,13 @@ def reliability(confidence: np.ndarray, correct: np.ndarray) -> dict[str, float]
         m = bins == j
         if m.any():
             ece += int(m.sum()) * abs(float(confidence[m].mean()) - float(correct[m].mean()))
-    return {"n": len(confidence), "ece": ece / len(confidence), "auroc": auroc(correct, confidence),
-            "mean_confidence": float(confidence.mean()), "empirical_accuracy": float(correct.mean())}
+    return {
+        "n": len(confidence),
+        "ece": ece / len(confidence),
+        "auroc": auroc(correct, confidence),
+        "mean_confidence": float(confidence.mean()),
+        "empirical_accuracy": float(correct.mean()),
+    }
 
 
 def verbalized_confidence(test: pd.DataFrame, branches: pd.DataFrame, confidence_all: np.ndarray) -> dict[str, object]:
@@ -56,10 +61,16 @@ def verbalized_confidence(test: pd.DataFrame, branches: pd.DataFrame, confidence
     """
     confidence = test["self_confidence_score"].to_numpy(float)
     first = [json.loads(x)[0] for x in branches["llm_answers"]]
-    correct = (np.array([token_f1(a, parse_gold_answers(g)) for a, g in zip(first, branches["gold_answers"],
-                                                                          strict=True)]) >= CORRECT_F1).astype(float)
-    return {"metrics": reliability(confidence, correct), "parse_failures_test": int(np.isnan(confidence).sum()),
-            "parse_failures_total": int(np.isnan(confidence_all).sum()), "records_total": len(confidence_all)}
+    correct = (
+        np.array([token_f1(a, parse_gold_answers(g)) for a, g in zip(first, branches["gold_answers"], strict=True)])
+        >= CORRECT_F1
+    ).astype(float)
+    return {
+        "metrics": reliability(confidence, correct),
+        "parse_failures_test": int(np.isnan(confidence).sum()),
+        "parse_failures_total": int(np.isnan(confidence_all).sum()),
+        "records_total": len(confidence_all),
+    }
 
 
 def score_calibration(scores: np.ndarray, benefit: np.ndarray, n_bins: int = N_BINS) -> dict[str, float]:
@@ -73,8 +84,12 @@ def score_calibration(scores: np.ndarray, benefit: np.ndarray, n_bins: int = N_B
         if m.any():
             ece += m.mean() * abs(float(scores[m].mean()) - float(benefit[m].mean()))
     rate = float(benefit.mean())
-    return {"ECE": float(ece), "Brier": float(np.mean((scores - benefit) ** 2)), "Brier_constant": rate * (1 - rate),
-            "benefit_rate": rate}
+    return {
+        "ECE": float(ece),
+        "Brier": float(np.mean((scores - benefit) ** 2)),
+        "Brier_constant": rate * (1 - rate),
+        "benefit_rate": rate,
+    }
 
 
 def contains(haystack: object, needle: object) -> bool:
@@ -88,9 +103,12 @@ def label_record(llm_answers: str, gold: object, rag_answer: str) -> dict[str, o
     samples = json.loads(llm_answers)
     aliases = parse_gold_answers(gold)
     canonical = majority_answer(samples[:3])
-    rec = {"y0": float(token_f1(canonical, aliases)), "n_samples": len(samples),
-           "maj_345": float(token_f1(majority_answer(samples[2:5]), aliases)) if len(samples) >= 5 else np.nan,
-           "contain": bool(contains(canonical, rag_answer) or contains(rag_answer, canonical))}
+    rec = {
+        "y0": float(token_f1(canonical, aliases)),
+        "n_samples": len(samples),
+        "maj_345": float(token_f1(majority_answer(samples[2:5]), aliases)) if len(samples) >= 5 else np.nan,
+        "contain": bool(contains(canonical, rag_answer) or contains(rag_answer, canonical)),
+    }
     for j in (4, 5):
         rec[f"single_{j}"] = float(token_f1(samples[j - 1], aliases)) if len(samples) >= j else np.nan
     return rec
@@ -107,8 +125,12 @@ def kappa(a: np.ndarray, b: np.ndarray) -> float:
 
 def label_stability(branches: pd.DataFrame, rag_f1: np.ndarray, margin: float = BENEFIT_EPS) -> dict[str, object]:
     """Agreement / kappa of the alternative labels, margin sensitivity and the answer-form proxy over all records."""
-    records = pd.DataFrame([label_record(*row) for row in branches[["llm_answers", "gold_answers", "rag_answer"]]
-                            .itertuples(index=False, name=None)])
+    records = pd.DataFrame(
+        [
+            label_record(*row)
+            for row in branches[["llm_answers", "gold_answers", "rag_answer"]].itertuples(index=False, name=None)
+        ]
+    )
     y0 = records["y0"].to_numpy(float)
     y_orig = (rag_f1 - y0 > margin).astype(int)
     sampling = {}
@@ -118,12 +140,19 @@ def label_stability(branches: pd.DataFrame, rag_f1: np.ndarray, margin: float = 
     margins = {mg: float(((rag_f1 - y0 > mg).astype(int) != y_orig).mean()) for mg in MARGINS}
     both = (y0 >= CORRECT_F1) & (rag_f1 >= CORRECT_F1)
     proxy = float((both | records["contain"].to_numpy(bool))[y_orig == 1].mean())
-    return {"n_records": len(y0), "rows_with_5_samples": int((records["n_samples"] == 5).sum()), "_y0": y0,
-            "sampling_stability": sampling, "margin_changed_share": margins, "answer_form_proxy_share": proxy}
+    return {
+        "n_records": len(y0),
+        "rows_with_5_samples": int((records["n_samples"] == 5).sum()),
+        "_y0": y0,
+        "sampling_stability": sampling,
+        "margin_changed_share": margins,
+        "answer_form_proxy_share": proxy,
+    }
 
 
-def auroc_difference_ci(labels: np.ndarray, scores_a: np.ndarray, scores_b: np.ndarray,
-                        n_boot: int = BOOTSTRAP_REPLICATES) -> dict[str, object]:
+def auroc_difference_ci(
+    labels: np.ndarray, scores_a: np.ndarray, scores_b: np.ndarray, n_boot: int = BOOTSTRAP_REPLICATES
+) -> dict[str, object]:
     """AUROC(a) - AUROC(b) with a paired question-bootstrap CI (both AUROCs recomputed on every resample)."""
     labels = np.asarray(labels, int)
     point = auroc(labels, scores_a) - auroc(labels, scores_b)
@@ -140,5 +169,7 @@ def confidence_ablation(test: pd.DataFrame, full: np.ndarray, without: np.ndarra
     """Full input minus the input without confidence: benefit AUROC (against z_ben) and harm AUROC (negated scores
     against 1[Delta < -0.05]) differences with paired question-bootstrap CIs."""
     harm = harm_label(test["llm_f1"].to_numpy(float), test["rag_f1"].to_numpy(float))
-    return {"benefit_AUROC": auroc_difference_ci(test["y_benefit"].to_numpy(int), full, without),
-            "harm_AUROC": auroc_difference_ci(harm, -full, -without)}
+    return {
+        "benefit_AUROC": auroc_difference_ci(test["y_benefit"].to_numpy(int), full, without),
+        "harm_AUROC": auroc_difference_ci(harm, -full, -without),
+    }

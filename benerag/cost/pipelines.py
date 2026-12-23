@@ -81,8 +81,7 @@ class ExecutionSystem:
     def seed(self, value: int) -> None:
         self.torch.manual_seed(value)
 
-    def call(self, stage: str, calls: list[dict], messages: Messages, kind: str) -> tuple[list[str],
-                                                                                                  float | None]:
+    def call(self, stage: str, calls: list[dict], messages: Messages, kind: str) -> tuple[list[str], float | None]:
         """One generation call; returns the stripped texts and, for hidden-state calls, the SeaKR uncertainty."""
         settings = CALLS[kind]
         encoded = self.tokenizer([chat_prompt(self.tokenizer, messages)], return_tensors="pt").to(self.device)
@@ -91,9 +90,14 @@ class ExecutionSystem:
         sequences = output.sequences if settings.hidden_states else output
         start = encoded["input_ids"].shape[1]
         texts = [text.strip() for text in self.tokenizer.batch_decode(sequences[:, start:], skip_special_tokens=True)]
-        calls.append(call_record(stage, settings.count,
-                                 int(encoded["attention_mask"].sum().item()) * settings.count,
-                                 int(sum(generated_lengths(sequences, start, self.eos_ids)))))
+        calls.append(
+            call_record(
+                stage,
+                settings.count,
+                int(encoded["attention_mask"].sum().item()) * settings.count,
+                int(sum(generated_lengths(sequences, start, self.eos_ids))),
+            )
+        )
         if not settings.hidden_states:
             return texts, None
         if len(output.hidden_states[-1]) != self.n_layers + 1:
@@ -102,8 +106,9 @@ class ExecutionSystem:
         states = self.torch.stack([last[i, 0, :].float().cpu() for i in range(settings.count)])
         return texts, gram_logdet(states)
 
-    def parallel_samples(self, index: int, question: str, calls: list[dict],
-                         stage: str = "no_retrieval_answer") -> tuple[list[str], str]:
+    def parallel_samples(
+        self, index: int, question: str, calls: list[dict], stage: str = "no_retrieval_answer"
+    ) -> tuple[list[str], str]:
         """K=3 samples in one call and their majority answer."""
         self.seed(NO_RETRIEVAL_SEED + index)
         samples, _ = self.call(stage, calls, job_messages("llm", question), "k3_sample")
@@ -112,8 +117,10 @@ class ExecutionSystem:
     def sequential_samples(self, index: int, question: str, calls: list[dict]) -> tuple[list[str], str]:
         """K=3 samples from three single-sample calls (seeded once) and their majority answer."""
         self.seed(NO_RETRIEVAL_SEED + index)
-        samples = [self.call(f"observation_sample_{j + 1}", calls, job_messages("llm", question),
-                             "k1_sample_seq")[0][0] for j in range(3)]
+        samples = [
+            self.call(f"observation_sample_{j + 1}", calls, job_messages("llm", question), "k1_sample_seq")[0][0]
+            for j in range(3)
+        ]
         return samples, majority_answer(samples)
 
     def retrieval_answer(self, question: str, execution: Execution) -> str:
@@ -157,8 +164,9 @@ def always_rag(system: ExecutionSystem, index: int, question: str, execution: Ex
     execution.answer = system.retrieval_answer(question, execution)
 
 
-def _route_then_answer(system: ExecutionSystem, index: int, question: str, execution: Execution,
-                       score: float, tau: float) -> None:
+def _route_then_answer(
+    system: ExecutionSystem, index: int, question: str, execution: Execution, score: float, tau: float
+) -> None:
     execution.score, execution.retrieve = score, score > tau
     execution.clock.mark("routing")
     system.answer_after_routing(index, question, execution)
@@ -184,24 +192,40 @@ def skr(system: ExecutionSystem, index: int, question: str, execution: Execution
     _route_then_answer(system, index, question, execution, score, router.tau)
 
 
-def _benerag(system: ExecutionSystem, index: int, question: str, execution: Execution,
-             sampler: Callable[[int, str, list[dict]], tuple[list[str], str]]) -> None:
+def _benerag(
+    system: ExecutionSystem,
+    index: int,
+    question: str,
+    execution: Execution,
+    sampler: Callable[[int, str, list[dict]], tuple[list[str], str]],
+) -> None:
     samples, majority = sampler(index, question, execution.calls)
     confidence, raw = system.confidence(question, samples[0], execution.calls)
     execution.clock.mark("observation")
     text = serialize_observation(question, samples, confidence)
     router = system.routers.benerag
     execution.score = router.score(text)
-    execution.info.update(_router_text=("benerag", text), confidence_raw=raw, confidence=confidence,
-                          samples=samples, majority=majority, router_text=text)
+    execution.info.update(
+        _router_text=("benerag", text),
+        confidence_raw=raw,
+        confidence=confidence,
+        samples=samples,
+        majority=majority,
+        router_text=text,
+    )
     execution.retrieve = execution.score > router.tau
     execution.clock.mark("routing")
     execution.answer = system.retrieval_answer(question, execution) if execution.retrieve else majority
 
 
 def benerag_parallel(system: ExecutionSystem, index: int, question: str, execution: Execution) -> None:
-    _benerag(system, index, question, execution,
-             lambda i, q, calls: system.parallel_samples(i, q, calls, stage="observation_samples"))
+    _benerag(
+        system,
+        index,
+        question,
+        execution,
+        lambda i, q, calls: system.parallel_samples(i, q, calls, stage="observation_samples"),
+    )
 
 
 def benerag_sequential(system: ExecutionSystem, index: int, question: str, execution: Execution) -> None:
@@ -222,12 +246,18 @@ def _rowen_consistency(system: ExecutionSystem, index: int, question: str, calls
     paraphrases = rowen_cl.parse_numbered_lines(raw[0], rowen_cl.K, question)
     raw, _ = system.call("rowen_translate", calls, rowen_cl.translate_messages(paraphrases), "rowen_translate")
     translated = rowen_cl.parse_numbered_lines(raw[0], rowen_cl.K, question)
-    english = [system.call(f"rowen_answer_en_{i + 1}", calls, rowen_cl.english_answer_messages(p), "rowen_answer")[0][0]
-               for i, p in enumerate(paraphrases)]
-    chinese = [system.call(f"rowen_answer_zh_{i + 1}", calls, rowen_cl.chinese_answer_messages(p), "rowen_answer")[0][0]
-               for i, p in enumerate(translated)]
-    judgements = [system.call(f"rowen_judge_{i + 1}", calls, rowen_cl.judge_messages(question, a1, a2), "rowen_judge")[0][0]
-                  for i, (a1, a2) in enumerate(zip(english, chinese, strict=True))]
+    english = [
+        system.call(f"rowen_answer_en_{i + 1}", calls, rowen_cl.english_answer_messages(p), "rowen_answer")[0][0]
+        for i, p in enumerate(paraphrases)
+    ]
+    chinese = [
+        system.call(f"rowen_answer_zh_{i + 1}", calls, rowen_cl.chinese_answer_messages(p), "rowen_answer")[0][0]
+        for i, p in enumerate(translated)
+    ]
+    judgements = [
+        system.call(f"rowen_judge_{i + 1}", calls, rowen_cl.judge_messages(question, a1, a2), "rowen_judge")[0][0]
+        for i, (a1, a2) in enumerate(zip(english, chinese, strict=True))
+    ]
     return float(np.mean(rowen_cl.verdict_values(judgements)))
 
 

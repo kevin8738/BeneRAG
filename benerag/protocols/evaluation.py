@@ -35,17 +35,21 @@ class SplitOutcomes:
     @classmethod
     def from_frame(cls, frame: pd.DataFrame) -> SplitOutcomes:
         """Outcomes of a frame part (columns qid, llm_f1, rag_f1 and optionally y_benefit, dataset)."""
-        return cls(qids=frame["qid"].astype(str).tolist(), llm=frame["llm_f1"].to_numpy(float),
-                   rag=frame["rag_f1"].to_numpy(float),
-                   benefit=frame["y_benefit"].to_numpy(int) if "y_benefit" in frame else None,
-                   dataset=frame["dataset"].to_numpy() if "dataset" in frame else None)
+        return cls(
+            qids=frame["qid"].astype(str).tolist(),
+            llm=frame["llm_f1"].to_numpy(float),
+            rag=frame["rag_f1"].to_numpy(float),
+            benefit=frame["y_benefit"].to_numpy(int) if "y_benefit" in frame else None,
+            dataset=frame["dataset"].to_numpy() if "dataset" in frame else None,
+        )
 
     def subset(self, mask: np.ndarray) -> SplitOutcomes:
         """Outcomes of the masked questions."""
         benefit = None if self.benefit is None else self.benefit[mask]
         dataset = None if self.dataset is None else self.dataset[mask]
-        return SplitOutcomes([q for q, m in zip(self.qids, mask, strict=True) if m], self.llm[mask],
-                             self.rag[mask], benefit, dataset)
+        return SplitOutcomes(
+            [q for q, m in zip(self.qids, mask, strict=True) if m], self.llm[mask], self.rag[mask], benefit, dataset
+        )
 
 
 @dataclass
@@ -105,8 +109,10 @@ def policy_row(policy: Policy, outcomes: SplitOutcomes) -> dict[str, object]:
 def fixed_rows(outcomes: SplitOutcomes, alpha: float = UTILITY_ALPHA) -> list[dict[str, object]]:
     """Always LLM and Always RAG rows."""
     llm, rag = float(outcomes.llm.mean()), float(outcomes.rag.mean())
-    return [{"row": "Always LLM", "F1": llm, "RR": 0.0, "U_call": llm},
-            {"row": "Always RAG", "F1": rag, "RR": 1.0, "U_call": rag - alpha}]
+    return [
+        {"row": "Always LLM", "F1": llm, "RR": 0.0, "U_call": llm},
+        {"row": "Always RAG", "F1": rag, "RR": 1.0, "U_call": rag - alpha},
+    ]
 
 
 @dataclass
@@ -118,17 +124,24 @@ class Condition:
     mask: np.ndarray | None = None
 
 
-def frozen_condition_table(conditions: Sequence[Condition], test: SplitOutcomes,
-                           routers: Mapping[str, tuple[np.ndarray, float]],
-                           alpha: float = UTILITY_ALPHA) -> list[dict[str, object]]:
+def frozen_condition_table(
+    conditions: Sequence[Condition],
+    test: SplitOutcomes,
+    routers: Mapping[str, tuple[np.ndarray, float]],
+    alpha: float = UTILITY_ALPHA,
+) -> list[dict[str, object]]:
     """Frozen routers (canonical tau) under each condition: RAG F1 / U_call and each router's F1 / RR / U_call and
     F1 difference to Always RAG."""
     rows = []
     for cond in conditions:
         mask = np.ones(len(test.qids), bool) if cond.mask is None else cond.mask
         scope = SplitOutcomes(test.qids, test.llm, np.asarray(cond.rag, float)).subset(mask)
-        row: dict[str, object] = {"condition": cond.label, "n": int(mask.sum()), "RAG_F1": float(scope.rag.mean()),
-                                  "RAG_U": float(scope.rag.mean() - alpha)}
+        row: dict[str, object] = {
+            "condition": cond.label,
+            "n": int(mask.sum()),
+            "RAG_F1": float(scope.rag.mean()),
+            "RAG_U": float(scope.rag.mean() - alpha),
+        }
         for name, (scores, tau) in routers.items():
             policy = policy_at_threshold(name, "frozen", np.asarray(scores)[mask], tau, scope)
             row[name] = {**policy.metrics(alpha), "dF1_vs_RAG": float((policy.served - scope.rag).mean())}
@@ -145,8 +158,9 @@ class RouterSet:
     retrained: Sequence[ScoreSource] = ()
 
 
-def protocol_policies(val: SplitOutcomes, test: SplitOutcomes, routers: RouterSet,
-                      recalibrate: bool = True) -> dict[str, Policy]:
+def protocol_policies(
+    val: SplitOutcomes, test: SplitOutcomes, routers: RouterSet, recalibrate: bool = True
+) -> dict[str, Policy]:
     """Frozen, recalibrated (when ``recalibrate``), common and retrained policies keyed by row label."""
     policies: dict[str, Policy] = {}
     for name, (source, tau) in routers.frozen.items():
@@ -154,8 +168,12 @@ def protocol_policies(val: SplitOutcomes, test: SplitOutcomes, routers: RouterSe
         policies[f"{name} frozen"] = policy_at_threshold(f"{name} frozen", "frozen", scores_test, tau, test)
         if recalibrate:
             policies[f"{name} recalibrated"] = policy_at_threshold(
-                f"{name} recalibrated", "recalibrated", scores_test, threshold_on(source.load("val", val.qids), val),
-                test)
+                f"{name} recalibrated",
+                "recalibrated",
+                scores_test,
+                threshold_on(source.load("val", val.qids), val),
+                test,
+            )
     for source in routers.common:
         scores_val, scores_test = source.load("val", val.qids), source.load("test", test.qids)
         label = f"common {source.name}"
@@ -167,8 +185,9 @@ def protocol_policies(val: SplitOutcomes, test: SplitOutcomes, routers: RouterSe
     return policies
 
 
-def rate_matched_policies(policies: Mapping[str, Policy], pairs: Mapping[str, str], test: SplitOutcomes
-                          ) -> dict[str, tuple[str, Policy]]:
+def rate_matched_policies(
+    policies: Mapping[str, Policy], pairs: Mapping[str, str], test: SplitOutcomes
+) -> dict[str, tuple[str, Policy]]:
     """Frozen router at the retrieval count of a retrained router (``pairs``: retrained name -> frozen name).
 
     Returns ``{label: (retrained policy label, rate-matched policy)}``.
@@ -201,21 +220,25 @@ def budget_served(policy: Policy, test: SplitOutcomes) -> dict[str, np.ndarray]:
     return {budget_label(b): np.where(m, test.rag, test.llm) for b, m in masks.items()}
 
 
-def pair_differences(policies: Mapping[str, Policy], pairs: Sequence[tuple[str, str]],
-                     alpha: float = UTILITY_ALPHA) -> dict[str, dict[str, dict[str, object]]]:
+def pair_differences(
+    policies: Mapping[str, Policy], pairs: Sequence[tuple[str, str]], alpha: float = UTILITY_ALPHA
+) -> dict[str, dict[str, dict[str, object]]]:
     """Paired F1 and U_call differences between named policies at their operating points (missing pairs skipped)."""
     out = {}
     for a, b in pairs:
         if a not in policies or b not in policies:
             continue
         pa, pb = policies[a], policies[b]
-        out[f"{a} - {b}"] = {"F1": paired_ci(pa.served - pb.served),
-                             "U_call": paired_ci((pa.served - alpha * pa.decisions) - (pb.served - alpha * pb.decisions))}
+        out[f"{a} - {b}"] = {
+            "F1": paired_ci(pa.served - pb.served),
+            "U_call": paired_ci((pa.served - alpha * pa.decisions) - (pb.served - alpha * pb.decisions)),
+        }
     return out
 
 
-def budget_differences(policies: Mapping[str, Policy], pairs: Sequence[tuple[str, str]], test: SplitOutcomes
-                       ) -> dict[str, dict[str, dict[str, object]]]:
+def budget_differences(
+    policies: Mapping[str, Policy], pairs: Sequence[tuple[str, str]], test: SplitOutcomes
+) -> dict[str, dict[str, dict[str, object]]]:
     """Per-budget served F1 differences between policies' exact-budget decisions, with paired CIs."""
     out = {}
     for a, b in pairs:
@@ -229,5 +252,9 @@ def budget_differences(policies: Mapping[str, Policy], pairs: Sequence[tuple[str
 def operating_point_cis(policy: Policy, test: SplitOutcomes, alpha: float = UTILITY_ALPHA) -> dict[str, object]:
     """F1 and U_call differences to Always RAG at a policy's operating point, with paired CIs."""
     utility = policy.served - alpha * policy.decisions
-    return {"tau": policy.tau, **policy.metrics(alpha), "dF1_vs_RAG": paired_ci(policy.served - test.rag),
-            "dU_call_vs_RAG": paired_ci(utility - (test.rag - alpha))}
+    return {
+        "tau": policy.tau,
+        **policy.metrics(alpha),
+        "dF1_vs_RAG": paired_ci(policy.served - test.rag),
+        "dU_call_vs_RAG": paired_ci(utility - (test.rag - alpha)),
+    }

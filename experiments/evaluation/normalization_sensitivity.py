@@ -33,12 +33,17 @@ def main() -> None:
     use, tau = frozen_decisions(registry_from_args(args), val, test)
     result = normalization_sensitivity(test, read_branch_outputs(args.merged, test["qid"]), use)
     lines = [f"Label flips {result['n_flipped']} of {result['n']} ({result['label_flip_rate']:.4f}); tau {tau}.", ""]
-    lines += markdown_table(["Normalization", "BeneRAG", "Always RAG", "BeneRAG - Always RAG"],
-                            [[k, r["BeneRAG"], r["Always RAG"], r["BeneRAG - Always RAG"]]
-                             for k, r in ((k, result[k]) for k in ("canonical", "official"))])
-    lines += [""] + markdown_table(["Dataset", "BeneRAG official", "Always RAG official"],
-                                   [[d, r["BeneRAG official"], r["Always RAG official"]]
-                                    for d, r in result["per_dataset"].items()])
+    lines += markdown_table(
+        ["Normalization", "BeneRAG", "Always RAG", "BeneRAG - Always RAG"],
+        [
+            [k, r["BeneRAG"], r["Always RAG"], r["BeneRAG - Always RAG"]]
+            for k, r in ((k, result[k]) for k in ("canonical", "official"))
+        ],
+    )
+    lines += [""] + markdown_table(
+        ["Dataset", "BeneRAG official", "Always RAG official"],
+        [[d, r["BeneRAG official"], r["Always RAG official"]] for d, r in result["per_dataset"].items()],
+    )
     write_result(args.out_dir, "normalization_sensitivity", {"tau": tau, **result}, "Normalization sensitivity", lines)
 
 

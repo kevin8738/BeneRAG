@@ -33,8 +33,11 @@ def main() -> None:
     args = parser.parse_args()
 
     protocol = get_protocol(args.protocol)
-    sources = ContextSources(corpus=read_corpus(args.corpus, args.split), context_path=protocol_context_path,
-                             shared_corpus_dir=args.shared_corpus_dir)
+    sources = ContextSources(
+        corpus=read_corpus(args.corpus, args.split),
+        context_path=protocol_context_path,
+        shared_corpus_dir=args.shared_corpus_dir,
+    )
     inputs = protocol_inputs(protocol, sources)
     out = write_inputs(args.out or protocol_inputs_path(protocol.name), inputs, protocol)
     print(f"{protocol.name}: {len(inputs)} inputs -> {out}")

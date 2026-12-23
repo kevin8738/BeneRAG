@@ -12,8 +12,12 @@ from benerag.metrics import (
     weighted_mann_whitney,
 )
 
-OUT = {"llm_f1": np.array([0.0, 1.0, 0.5, 0.2]), "rag_f1": np.array([1.0, 0.0, 0.5, 0.6]),
-       "llm_em": np.array([0, 1, 0, 0]), "rag_em": np.array([1, 0, 0, 1])}
+OUT = {
+    "llm_f1": np.array([0.0, 1.0, 0.5, 0.2]),
+    "rag_f1": np.array([1.0, 0.0, 0.5, 0.6]),
+    "llm_em": np.array([0, 1, 0, 0]),
+    "rag_em": np.array([1, 0, 0, 1]),
+}
 
 
 def test_policy_metrics():

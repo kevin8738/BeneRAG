@@ -30,13 +30,19 @@ def seed_point(registry: ScoreRegistry, stem: str, val: pd.DataFrame, test: pd.D
     rag = test["rag_f1"].to_numpy(float)
     served = np.where(use, rag, test["llm_f1"].to_numpy(float))
     metrics = policy_metrics(use, test)
-    point = {"tau": tau, "F1": metrics["F1"], "RR": metrics["RR"], "U_call": metrics["U_call"],
-             "gain_vs_always_rag": metrics["F1"] - float(rag.mean())}
+    point = {
+        "tau": tau,
+        "F1": metrics["F1"],
+        "RR": metrics["RR"],
+        "U_call": metrics["U_call"],
+        "gain_vs_always_rag": metrics["F1"] - float(rag.mean()),
+    }
     return point, served - rag
 
 
-def five_seed_test_evaluation(registry: ScoreRegistry, val: pd.DataFrame, test: pd.DataFrame,
-                              seeds: Sequence[int] = SEEDS) -> dict[str, object]:
+def five_seed_test_evaluation(
+    registry: ScoreRegistry, val: pd.DataFrame, test: pd.DataFrame, seeds: Sequence[int] = SEEDS
+) -> dict[str, object]:
     """Per-seed BeneRAG operating points and the five-seed summary of Appendix G.4."""
     per_seed, gains = {}, []
     for seed in seeds:
@@ -45,13 +51,22 @@ def five_seed_test_evaluation(registry: ScoreRegistry, val: pd.DataFrame, test: 
     replicates = bootstrap_means(np.column_stack(gains), reducer="counts")
     f1 = [per_seed[s]["F1"] for s in seeds]
     mean_f1, sd_f1 = mean_sd(f1)
-    qb_tau = select_threshold(registry.scores(run_stem("qb", REFERENCE_SEED), "val", val["qid"]), val["llm_f1"],
-                              val["rag_f1"], rule="linspace200")
-    return {"per_seed": per_seed, "mean_F1": mean_f1, "sd_F1": sd_f1,
-            "mean_RR": float(np.mean([per_seed[s]["RR"] for s in seeds])),
-            "mean_U_call": float(np.mean([per_seed[s]["U_call"] for s in seeds])),
-            "gain_vs_always_rag": float(np.mean([per_seed[s]["gain_vs_always_rag"] for s in seeds])),
-            "gain_pooled_ci95": percentile_ci(replicates.mean(1)),
-            "always_rag_F1": float(test["rag_f1"].to_numpy(float).mean()),
-            "benefit_label_rate": float(test["y_benefit"].to_numpy(int).mean()), "n_test": len(test),
-            "qb_linspace_tau_s42": qb_tau}
+    qb_tau = select_threshold(
+        registry.scores(run_stem("qb", REFERENCE_SEED), "val", val["qid"]),
+        val["llm_f1"],
+        val["rag_f1"],
+        rule="linspace200",
+    )
+    return {
+        "per_seed": per_seed,
+        "mean_F1": mean_f1,
+        "sd_F1": sd_f1,
+        "mean_RR": float(np.mean([per_seed[s]["RR"] for s in seeds])),
+        "mean_U_call": float(np.mean([per_seed[s]["U_call"] for s in seeds])),
+        "gain_vs_always_rag": float(np.mean([per_seed[s]["gain_vs_always_rag"] for s in seeds])),
+        "gain_pooled_ci95": percentile_ci(replicates.mean(1)),
+        "always_rag_F1": float(test["rag_f1"].to_numpy(float).mean()),
+        "benefit_label_rate": float(test["y_benefit"].to_numpy(int).mean()),
+        "n_test": len(test),
+        "qb_linspace_tau_s42": qb_tau,
+    }

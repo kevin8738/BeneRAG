@@ -48,14 +48,22 @@ def main() -> None:
     for name in TARGETS:
         frame = read_table(Path(args.frames_dir) / f"{name}_test.parquet").set_index("qid").reindex(qids)
         scores = read_score_column(Path(args.scores_dir) / f"{name}_test.csv", "benerag", qids)
-        diffs[name] = budget_differences(frame["llm_f1"].to_numpy(float), frame["rag_f1"].to_numpy(float), scores,
-                                         question_only, budgets=(BUDGET,))[budget_label(BUDGET)]
+        diffs[name] = budget_differences(
+            frame["llm_f1"].to_numpy(float), frame["rag_f1"].to_numpy(float), scores, question_only, budgets=(BUDGET,)
+        )[budget_label(BUDGET)]
     results = paired_bootstrap_ci(diffs)
     counts = ci_counts(results.values())
     rows = [[LABELS[n], with_ci(r["mean"], r["ci95"])] for n, r in results.items()]
-    lines = ["# BeneRAG minus weighted Q-B at the exact 50% budget", "", *table(["Target", budget_label(BUDGET)], rows), "",
-             f"Targets with the CI above zero: {counts['ci_above_zero']} of {counts['of']}."]
-    path = write_report(args.out_dir, "question_only_control", {"budget": BUDGET, "targets": results, "counts": counts}, lines)
+    lines = [
+        "# BeneRAG minus weighted Q-B at the exact 50% budget",
+        "",
+        *table(["Target", budget_label(BUDGET)], rows),
+        "",
+        f"Targets with the CI above zero: {counts['ci_above_zero']} of {counts['of']}.",
+    ]
+    path = write_report(
+        args.out_dir, "question_only_control", {"budget": BUDGET, "targets": results, "counts": counts}, lines
+    )
     print(f"wrote {path}")
 
 

@@ -27,9 +27,13 @@ from benerag.io import read_jsonl, write_json
 from benerag.paths import cost_dir, shared_corpus_dir
 
 PROMPT_STYLE = "short_answer"
-SELFRAG_SETTINGS = {"prompt_style": PROMPT_STYLE, "official_tokens": True,
-                    "retrieve_threshold": selfrag.RETRIEVE_THRESHOLD, "max_new_tokens": selfrag.MAX_NEW_TOKENS,
-                    "passages": "shared BM25 top-3; the first two are scored and generated from"}
+SELFRAG_SETTINGS = {
+    "prompt_style": PROMPT_STYLE,
+    "official_tokens": True,
+    "retrieve_threshold": selfrag.RETRIEVE_THRESHOLD,
+    "max_new_tokens": selfrag.MAX_NEW_TOKENS,
+    "passages": "shared BM25 top-3; the first two are scored and generated from",
+}
 
 
 def parse_args() -> argparse.Namespace:
@@ -59,8 +63,8 @@ def main() -> None:
     import torch
 
     measured = questions(args.inputs / "questions.jsonl", args.pool, "measured")
-    measured = measured if args.limit is None else measured[:args.limit]
-    warmup = questions(args.inputs / "questions.jsonl", args.pool, "warmup")[:args.warmup]
+    measured = measured if args.limit is None else measured[: args.limit]
+    warmup = questions(args.inputs / "questions.jsonl", args.pool, "warmup")[: args.warmup]
 
     engine = selfrag.SelfRAGEngine(args.device, style=PROMPT_STYLE)
     counter = CountingModel(engine.model, engine.tokenizer.eos_token_id)
@@ -77,10 +81,20 @@ def main() -> None:
 
     run_id = "selfrag" + (f"_{args.tag}" if args.tag else "")
     out_dir = args.runs / run_id
-    write_json(out_dir / "settings.json", {
-        "run_id": run_id, "pool": args.pool, "n_questions": len(measured), "warmup_questions": len(warmup),
-        "device": str(device), "device_name": torch.cuda.get_device_name(device) if device.type == "cuda" else "cpu",
-        "python": platform.python_version(), "torch": torch.__version__, **SELFRAG_SETTINGS})
+    write_json(
+        out_dir / "settings.json",
+        {
+            "run_id": run_id,
+            "pool": args.pool,
+            "n_questions": len(measured),
+            "warmup_questions": len(warmup),
+            "device": str(device),
+            "device_name": torch.cuda.get_device_name(device) if device.type == "cuda" else "cpu",
+            "python": platform.python_version(),
+            "torch": torch.__version__,
+            **SELFRAG_SETTINGS,
+        },
+    )
     run_selfrag_pass(run, counter, synchronize, measured, warmup, out_dir / "e2e.jsonl", args.pool)
     print(f"[{run_id}] done")
 

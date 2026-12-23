@@ -47,8 +47,13 @@ def test_kappa_and_contains():
 
 
 def test_label_stability_identical_samples():
-    branches = pd.DataFrame({"llm_answers": [json.dumps(["a"] * 5), json.dumps(["b"] * 5), json.dumps(["b"] * 5)],
-                             "gold_answers": ["['a']"] * 3, "rag_answer": ["a"] * 3})
+    branches = pd.DataFrame(
+        {
+            "llm_answers": [json.dumps(["a"] * 5), json.dumps(["b"] * 5), json.dumps(["b"] * 5)],
+            "gold_answers": ["['a']"] * 3,
+            "rag_answer": ["a"] * 3,
+        }
+    )
     out = label_stability(branches, np.array([1.0, 1.0, 0.0]))
     assert all(r["agreement"] == 1.0 for r in out["sampling_stability"].values())
     assert out["answer_form_proxy_share"] == 0.0 and out["rows_with_5_samples"] == 3
@@ -61,8 +66,17 @@ def repeat_table():
     for q in range(6):
         for r in range(5):
             llm = float(rng.choice([0.0, 1.0]))
-            rows.append({"qid": f"q{q}", "rep": r, "block": -1 if q < 3 else 0, "samples": ["a", "b", "c"],
-                         "conf": float(rng.random()), "final": "a", "llm_f1": llm})
+            rows.append(
+                {
+                    "qid": f"q{q}",
+                    "rep": r,
+                    "block": -1 if q < 3 else 0,
+                    "samples": ["a", "b", "c"],
+                    "conf": float(rng.random()),
+                    "final": "a",
+                    "llm_f1": llm,
+                }
+            )
     built = observation_rows(rows, {f"q{q}": "Question?" for q in range(6)}, [-1, 0])
     built["rag_f1"] = 0.5
     for name in ("benerag", "fb", "fc", "qb"):

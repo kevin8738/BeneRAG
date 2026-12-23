@@ -47,9 +47,13 @@ def main() -> None:
     frame = build_router_frame(merged, read_split(args.split), k=args.k)
     check_split_sizes(frame, CANONICAL_SPLIT_SIZES)
     out = write_table(args.out or router_frame_path(args.k), frame)
-    manifest = {"rows": len(frame), "split_counts": frame["split"].value_counts().to_dict(), "k": args.k,
-                "inputs_sha256": {"merged": sha256_file(args.merged), "split": sha256_file(args.split)},
-                "frame_sha256": sha256_file(out)}
+    manifest = {
+        "rows": len(frame),
+        "split_counts": frame["split"].value_counts().to_dict(),
+        "k": args.k,
+        "inputs_sha256": {"merged": sha256_file(args.merged), "split": sha256_file(args.split)},
+        "frame_sha256": sha256_file(out),
+    }
     write_json(out.with_suffix(".manifest.json"), manifest)
     log.info("%d rows -> %s", len(frame), out)
 

@@ -26,11 +26,12 @@ TARGET_ROUTERS = ("benerag", "fc")
 
 def target_column(seed: int) -> str:
     """Score-file column of a seed's router."""
-    return "benerag" if seed == REFERENCE_SEED else run_stem("benerag",seed)
+    return "benerag" if seed == REFERENCE_SEED else run_stem("benerag", seed)
 
 
-def score_texts(checkpoint: str | Path, texts: Sequence[str], device: str = "cpu",
-                batch_size: int = SCORE_BATCH) -> np.ndarray:
+def score_texts(
+    checkpoint: str | Path, texts: Sequence[str], device: str = "cpu", batch_size: int = SCORE_BATCH
+) -> np.ndarray:
     """Sigmoid scores b(q) (Eq. (5)) of a saved router checkpoint on the given texts, as float64."""
     return score_checkpoint(checkpoint, list(texts), device=device, batch_size=batch_size).astype(np.float64)
 

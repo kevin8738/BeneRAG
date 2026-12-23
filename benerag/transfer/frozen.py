@@ -20,8 +20,9 @@ def _arrays(*values: ArrayLike) -> list[np.ndarray]:
     return [np.asarray(v, dtype=float) for v in values]
 
 
-def frozen_operating_point(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike, tau: float,
-                           alpha: float = UTILITY_ALPHA) -> dict[str, object]:
+def frozen_operating_point(
+    llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike, tau: float, alpha: float = UTILITY_ALPHA
+) -> dict[str, object]:
     """Decisions score > tau (Eq. (6)): branch baselines, served F1, RR, benefit AUROC and Delta F1 / Delta U_call
     (Eq. (7)) vs Always RAG with CIs (the columns of Tables 4 and 17)."""
     llm, rag, score = _arrays(llm_f1, rag_f1, scores)
@@ -30,9 +31,17 @@ def frozen_operating_point(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLi
     d_f1 = served - rag
     d_u = (served - alpha * use) - (rag - alpha)
     ci = paired_bootstrap_ci({"dF1": d_f1, "dU": d_u})
-    return {"always_llm_F1": float(llm.mean()), "always_rag_F1": float(rag.mean()), "F1": float(served.mean()),
-            "RR": float(use.mean()), "benefit_AUROC": benefit_auroc(benefit_label(llm, rag), score),
-            "dF1": float(d_f1.mean()), "dF1_CI": ci["dF1"]["ci95"], "dU": float(d_u.mean()), "dU_CI": ci["dU"]["ci95"]}
+    return {
+        "always_llm_F1": float(llm.mean()),
+        "always_rag_F1": float(rag.mean()),
+        "F1": float(served.mean()),
+        "RR": float(use.mean()),
+        "benefit_AUROC": benefit_auroc(benefit_label(llm, rag), score),
+        "dF1": float(d_f1.mean()),
+        "dF1_CI": ci["dF1"]["ci95"],
+        "dU": float(d_u.mean()),
+        "dU_CI": ci["dU"]["ci95"],
+    }
 
 
 def oracle_headroom(llm_f1: ArrayLike, rag_f1: ArrayLike) -> float:

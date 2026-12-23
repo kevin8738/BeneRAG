@@ -27,9 +27,11 @@ from benerag.generation.settings import GENERATORS
 from benerag.paths import observations_dir, targets_dir
 
 OUTPUT_NAMES = {"conf_requery": "{generator}_conf_requery.jsonl", "extra": "{generator}_llm_extra.jsonl"}
-EXTRA_SOURCES = {"rag": lambda rows, args: dict(zip(rows["qid"], rows["context"], strict=True)),
-                 "conf": lambda rows, args: first_samples(first_sample_files(args)),
-                 "conf_requery": lambda rows, args: first_samples(first_sample_files(args))}
+EXTRA_SOURCES = {
+    "rag": lambda rows, args: dict(zip(rows["qid"], rows["context"], strict=True)),
+    "conf": lambda rows, args: first_samples(first_sample_files(args)),
+    "conf_requery": lambda rows, args: first_samples(first_sample_files(args)),
+}
 
 
 def first_sample_files(args: argparse.Namespace) -> list[Path]:
@@ -55,10 +57,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--generator", required=True, choices=["gpt41", "claude"])
     parser.add_argument("--job", required=True, choices=["llm", "conf", "rag", "extra", "conf_requery"])
-    parser.add_argument("--inputs", type=Path, default=targets_dir() / "inputs.jsonl",
-                        help="target inputs (qid, set, question, context; experiments/data/build_target_inputs.py)")
-    parser.add_argument("--first-samples", type=Path, nargs="*", default=[],
-                        help="llm outputs (conf jobs; default <observations>/<generator>_llm.jsonl)")
+    parser.add_argument(
+        "--inputs",
+        type=Path,
+        default=targets_dir() / "inputs.jsonl",
+        help="target inputs (qid, set, question, context; experiments/data/build_target_inputs.py)",
+    )
+    parser.add_argument(
+        "--first-samples",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="llm outputs (conf jobs; default <observations>/<generator>_llm.jsonl)",
+    )
     parser.add_argument("--limit", type=int, help="first N test rows only (the greedy path check of Appendix I.1)")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--workers", type=int, default=8)

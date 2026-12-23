@@ -22,10 +22,16 @@ def build(name: str, source_dir: Path, out_dir: Path) -> None:
         raise ValueError(f"{name}: {len(questions)} questions, expected {SUITE_DATASETS[name]}")
     contexts = {r["qid"]: r["context"] for r in iter_jsonl(source_dir / "contexts.jsonl")}
     path = write_table(out_dir / "inputs.parquet", suite_inputs(questions, contexts))
-    write_json(out_dir / "inputs_manifest.json", {
-        "dataset": name, "n": len(questions), "chunks": chunk_bounds(len(questions)),
-        "source_sha256": {f: sha256_file(source_dir / f) for f in ("questions.parquet", "contexts.jsonl")},
-        "inputs_sha256": sha256_file(path)})
+    write_json(
+        out_dir / "inputs_manifest.json",
+        {
+            "dataset": name,
+            "n": len(questions),
+            "chunks": chunk_bounds(len(questions)),
+            "source_sha256": {f: sha256_file(source_dir / f) for f in ("questions.parquet", "contexts.jsonl")},
+            "inputs_sha256": sha256_file(path),
+        },
+    )
 
 
 def main() -> None:

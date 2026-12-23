@@ -26,8 +26,9 @@ from benerag.protocols.pool_contexts import POOL_CONTEXT_SPECS, build_pool_conte
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--spec", required=True, choices=sorted(POOL_CONTEXT_SPECS))
-    parser.add_argument("--source", default=str(source_questions_path()), help="CSV with qid, dataset, question, "
-                        "source_document")
+    parser.add_argument(
+        "--source", default=str(source_questions_path()), help="CSV with qid, dataset, question, source_document"
+    )
     parser.add_argument("--split", default=str(canonical_split_path()))
     parser.add_argument("--titles", default=str(supporting_titles_path()), help="supporting titles (partial)")
     parser.add_argument("--out", default=None, help="output JSONL (default contexts/<spec>.jsonl)")

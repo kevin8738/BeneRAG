@@ -41,7 +41,7 @@ JUDGE_USER = (
     "Reference answers (any one suffices): {golds}\n\n"
     "Answer A: {a}\n"
     "Answer B: {b}\n\n"
-    'JSON ratings:'
+    "JSON ratings:"
 )
 _RATINGS = re.compile(r"\{[^{}]*\}", re.S)
 
@@ -75,10 +75,18 @@ def judge_requests(sample: pd.DataFrame) -> list[dict]:
         golds = [str(g) for g in parse_gold_answers(row.gold_answers) if str(g).strip()]
         llm, rag = str(majority_of_first(row.llm_answers)).strip(), str(row.rag_answer).strip()
         a, b = (llm, rag) if row.llm_is_A else (rag, llm)
-        user = JUDGE_USER.format(question=str(row.question).strip(), golds=" | ".join(golds), a=a or "(empty)",
-                                 b=b or "(empty)")
-        requests.append({"qid": row.qid, "dataset": row.dataset, "llm_is_A": bool(row.llm_is_A),
-                         "system": JUDGE_SYSTEM, "user": user})
+        user = JUDGE_USER.format(
+            question=str(row.question).strip(), golds=" | ".join(golds), a=a or "(empty)", b=b or "(empty)"
+        )
+        requests.append(
+            {
+                "qid": row.qid,
+                "dataset": row.dataset,
+                "llm_is_A": bool(row.llm_is_A),
+                "system": JUDGE_SYSTEM,
+                "user": user,
+            }
+        )
     return requests
 
 
@@ -100,9 +108,11 @@ def judge_one(client, request: Mapping, sleep: Callable[[float], None] = time.sl
     response, ratings = None, (None, None)
     for attempt in range(MAX_ATTEMPTS):
         try:
-            response = client.responses.create(model=JUDGE_MODEL, input=[
-                {"role": "system", "content": request["system"]}, {"role": "user", "content": request["user"]}],
-                **JUDGE_PARAMS)
+            response = client.responses.create(
+                model=JUDGE_MODEL,
+                input=[{"role": "system", "content": request["system"]}, {"role": "user", "content": request["user"]}],
+                **JUDGE_PARAMS,
+            )
             ratings = parse_ratings((response.output_text or "").strip())
             if ratings[0] is not None:
                 break
@@ -115,9 +125,16 @@ def judge_one(client, request: Mapping, sleep: Callable[[float], None] = time.sl
     a, b = ratings
     llm, rag = (a, b) if request["llm_is_A"] else (b, a)
     usage = getattr(response, "usage", None)
-    return {"qid": request["qid"], "llm_rating": llm, "rag_rating": rag, "llm_is_A": request["llm_is_A"],
-            "model_snapshot": getattr(response, "model", None), "response_id": getattr(response, "id", None),
-            "input_tokens": getattr(usage, "input_tokens", None), "output_tokens": getattr(usage, "output_tokens", None)}
+    return {
+        "qid": request["qid"],
+        "llm_rating": llm,
+        "rag_rating": rag,
+        "llm_is_A": request["llm_is_A"],
+        "model_snapshot": getattr(response, "model", None),
+        "response_id": getattr(response, "id", None),
+        "input_tokens": getattr(usage, "input_tokens", None),
+        "output_tokens": getattr(usage, "output_tokens", None),
+    }
 
 
 def judgment_table(records: Sequence[Mapping], qids: Sequence[str]) -> pd.DataFrame:
@@ -130,11 +147,13 @@ def judgment_table(records: Sequence[Mapping], qids: Sequence[str]) -> pd.DataFr
 def router_free_metrics(judged: pd.DataFrame, token_benefit: np.ndarray) -> dict[str, float]:
     """Judge-only accuracies and the agreement of token-F1 benefit labels with semantic benefit."""
     semantic = (judged["rag_rating"] > judged["llm_rating"]).to_numpy(int)
-    return {"benefit_label_agreement": float((semantic == token_benefit).mean()),
-            "Always LLM semantic": float((judged["llm_rating"] == 2).mean()),
-            "Always RAG semantic": float((judged["rag_rating"] == 2).mean()),
-            "Always LLM lenient": float((judged["llm_rating"] >= 1).mean()),
-            "Always RAG lenient": float((judged["rag_rating"] >= 1).mean())}
+    return {
+        "benefit_label_agreement": float((semantic == token_benefit).mean()),
+        "Always LLM semantic": float((judged["llm_rating"] == 2).mean()),
+        "Always RAG semantic": float((judged["rag_rating"] == 2).mean()),
+        "Always LLM lenient": float((judged["llm_rating"] >= 1).mean()),
+        "Always RAG lenient": float((judged["rag_rating"] >= 1).mean()),
+    }
 
 
 def policy_judgments(judged: pd.DataFrame, decisions: np.ndarray) -> dict[str, float | int | None]:

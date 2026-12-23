@@ -17,8 +17,9 @@ from benerag.router.frame import SOURCE_DATASETS
 from benerag.stats import bootstrap_means, percentile_ci
 
 
-def per_dataset_threshold(val_scores: np.ndarray, test_scores: np.ndarray, val: pd.DataFrame,
-                          test: pd.DataFrame) -> dict[str, object]:
+def per_dataset_threshold(
+    val_scores: np.ndarray, test_scores: np.ndarray, val: pd.DataFrame, test: pd.DataFrame
+) -> dict[str, object]:
     """Pooled and dataset-specific taus of one router, the test RR of both policies and the paired F1 and U_call
     differences with their CIs."""
     vds, tds = val["dataset"].to_numpy(str), test["dataset"].to_numpy(str)
@@ -33,10 +34,18 @@ def per_dataset_threshold(val_scores: np.ndarray, test_scores: np.ndarray, val: 
         tau_dataset[ds] = round(tau, 2)
         use_dataset[tm] = test_scores[tm] > tau
     f1_pooled, f1_dataset = np.where(use_pooled, rag, llm), np.where(use_dataset, rag, llm)
-    diffs = {"dF1": f1_dataset - f1_pooled,
-             "dU_call": per_question_utility(f1_dataset, use_dataset) - per_question_utility(f1_pooled, use_pooled)}
+    diffs = {
+        "dF1": f1_dataset - f1_pooled,
+        "dU_call": per_question_utility(f1_dataset, use_dataset) - per_question_utility(f1_pooled, use_pooled),
+    }
     replicates = bootstrap_means(np.column_stack(list(diffs.values())), reducer="counts")
-    return {"tau_pooled": round(tau_pooled, 2), "tau_dataset": tau_dataset, "RR_pooled": float(use_pooled.mean()),
-            "RR_dataset": float(use_dataset.mean()),
-            **{name: {"mean": float(values.mean()), "ci95": percentile_ci(replicates[:, j])}
-               for j, (name, values) in enumerate(diffs.items())}}
+    return {
+        "tau_pooled": round(tau_pooled, 2),
+        "tau_dataset": tau_dataset,
+        "RR_pooled": float(use_pooled.mean()),
+        "RR_dataset": float(use_dataset.mean()),
+        **{
+            name: {"mean": float(values.mean()), "ci95": percentile_ci(replicates[:, j])}
+            for j, (name, values) in enumerate(diffs.items())
+        },
+    }

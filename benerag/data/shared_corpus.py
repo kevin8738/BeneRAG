@@ -70,7 +70,9 @@ def _counts(texts: Sequence[str]) -> tuple[sparse.csr_matrix, dict[str, int], np
             cols.append(col)
             values.append(count)
             doc_freq[col] += 1
-    matrix = sparse.csr_matrix((np.asarray(values, dtype=np.float64), (rows, cols)), shape=(len(texts), len(vocabulary)))
+    matrix = sparse.csr_matrix(
+        (np.asarray(values, dtype=np.float64), (rows, cols)), shape=(len(texts), len(vocabulary))
+    )
     return matrix, vocabulary, doc_len, doc_freq
 
 
@@ -92,8 +94,14 @@ def build_bm25_matrix(texts: Sequence[str]) -> tuple[sparse.csr_matrix, np.ndarr
 
 def index_metadata(matrix: sparse.csr_matrix, terms: np.ndarray) -> dict:
     """Metadata stored next to the index: its size and the BM25 parameters."""
-    return {"n_documents": int(matrix.shape[0]), "n_terms": len(terms), "k1": K1, "b": B, "idf_epsilon": IDF_EPSILON,
-            "unit": "passage"}
+    return {
+        "n_documents": int(matrix.shape[0]),
+        "n_terms": len(terms),
+        "k1": K1,
+        "b": B,
+        "idf_epsilon": IDF_EPSILON,
+        "unit": "passage",
+    }
 
 
 class SharedRetriever:
@@ -122,8 +130,9 @@ class SharedRetriever:
             rows += [row] * len(counts)
             cols += list(counts)
             vals += list(counts.values())
-        return sparse.csr_matrix((np.asarray(vals, dtype=np.float64), (rows, cols)),
-                                 shape=(len(questions), self.matrix.shape[1]))
+        return sparse.csr_matrix(
+            (np.asarray(vals, dtype=np.float64), (rows, cols)), shape=(len(questions), self.matrix.shape[1])
+        )
 
     def scores(self, questions: Sequence[str]) -> np.ndarray:
         """Dense (questions x passages) BM25 scores."""
@@ -146,32 +155,46 @@ class SharedRetriever:
         return self.search_many([question], k)[0]
 
 
-def retrieve_questions(retriever: SharedRetriever, questions: pd.DataFrame, k: int = RETRIEVAL_TOP_K,
-                       batch: int = 2048) -> pd.DataFrame:
+def retrieve_questions(
+    retriever: SharedRetriever, questions: pd.DataFrame, k: int = RETRIEVAL_TOP_K, batch: int = 2048
+) -> pd.DataFrame:
     """Top-k passage ids and scores of every question (``qid``, ``split``, ``passage_ids``, ``scores``), in order."""
     ids, scores = [], []
     texts = questions["question"].tolist()
     for start in range(0, len(texts), batch):
-        for hits in retriever.search_many(texts[start:start + batch], k):
+        for hits in retriever.search_many(texts[start : start + batch], k):
             ids.append(np.array([i for i, _ in hits], dtype=np.int64))
             scores.append(np.array([s for _, s in hits], dtype=np.float64))
-    return pd.DataFrame({"qid": questions["qid"].to_numpy(), "split": questions["split"].to_numpy(),
-                         "passage_ids": ids, "scores": scores})
+    return pd.DataFrame(
+        {
+            "qid": questions["qid"].to_numpy(),
+            "split": questions["split"].to_numpy(),
+            "passage_ids": ids,
+            "scores": scores,
+        }
+    )
 
 
-def retrieval_statistics(questions: pd.DataFrame, retrieval: pd.DataFrame, units: np.ndarray,
-                         ks: Sequence[int] = (1, 3, 5, 10)) -> dict[str, float]:
+def retrieval_statistics(
+    questions: pd.DataFrame, retrieval: pd.DataFrame, units: np.ndarray, ks: Sequence[int] = (1, 3, 5, 10)
+) -> dict[str, float]:
     """Passage Recall@k (the question's own passage among the top k) and untruncated top-3 answer containment on the
     test questions (Appendix H.3)."""
     rows = questions.merge(retrieval[["qid", "passage_ids"]], on="qid", validate="one_to_one")
     test = rows[rows["split"].eq("test")]
     out: dict[str, float] = {"n": len(test)}
     for k in ks:
-        out[f"passage_recall@{k}"] = float(np.mean([g in set(ids[:k]) for g, ids in
-                                                    zip(test["passage_id"], test["passage_ids"], strict=True)]))
-    out[f"answer_containment@{BUDGET_TOP_K}"] = float(np.mean([
-        contains_gold("\n\n".join(units[list(ids[:BUDGET_TOP_K])]), gold)
-        for gold, ids in zip(test["gold_answers"], test["passage_ids"], strict=True)]))
+        out[f"passage_recall@{k}"] = float(
+            np.mean([g in set(ids[:k]) for g, ids in zip(test["passage_id"], test["passage_ids"], strict=True)])
+        )
+    out[f"answer_containment@{BUDGET_TOP_K}"] = float(
+        np.mean(
+            [
+                contains_gold("\n\n".join(units[list(ids[:BUDGET_TOP_K])]), gold)
+                for gold, ids in zip(test["gold_answers"], test["passage_ids"], strict=True)
+            ]
+        )
+    )
     return out
 
 
@@ -206,11 +229,12 @@ def contains_gold(context: str, gold_answers: object) -> bool:
     """Whether some non-empty normalized gold alias occurs as a contiguous token run of the context."""
     tokens = normalize_answer(context).split()
     golds = [normalize_answer(g).split() for g in parse_gold_answers(gold_answers) if str(g).strip()]
-    return any(any(tokens[i:i + len(g)] == g for i in range(len(tokens) - len(g) + 1)) for g in golds if g)
+    return any(any(tokens[i : i + len(g)] == g for i in range(len(tokens) - len(g) + 1)) for g in golds if g)
 
 
-def containment_table(rows: pd.DataFrame, units: np.ndarray, tokenizer,
-                      budgets: Sequence[int | None] = PASSAGE_BUDGETS) -> dict[str, dict[str, float]]:
+def containment_table(
+    rows: pd.DataFrame, units: np.ndarray, tokenizer, budgets: Sequence[int | None] = PASSAGE_BUDGETS
+) -> dict[str, dict[str, float]]:
     """Answer containment and mean context length per budget (``rows`` has ``passage_ids`` and ``gold_answers``)."""
     report = {}
     for budget in budgets:
@@ -221,12 +245,17 @@ def containment_table(rows: pd.DataFrame, units: np.ndarray, tokenizer,
             contains.append(contains_gold(context, row.gold_answers))
             lengths.append(length)
         report["none" if budget is None else str(budget)] = {
-            "answer_containment": float(np.mean(contains)), "mean_actual_context_tokens": float(np.mean(lengths))}
+            "answer_containment": float(np.mean(contains)),
+            "mean_actual_context_tokens": float(np.mean(lengths)),
+        }
     return report
 
 
-def choose_budget(val_report: dict[str, dict[str, float]], budgets: Sequence[int | None] = PASSAGE_BUDGETS,
-                  keep: float = CONTAINMENT_KEEP) -> tuple[int, float]:
+def choose_budget(
+    val_report: dict[str, dict[str, float]],
+    budgets: Sequence[int | None] = PASSAGE_BUDGETS,
+    keep: float = CONTAINMENT_KEEP,
+) -> tuple[int, float]:
     """(smallest finite budget with containment >= keep x unbounded containment, the threshold)."""
     threshold = keep * val_report["none"]["answer_containment"]
     chosen = next(b for b in budgets if b is not None and val_report[str(b)]["answer_containment"] >= threshold)

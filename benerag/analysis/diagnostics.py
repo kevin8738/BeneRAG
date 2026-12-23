@@ -102,9 +102,13 @@ DIAGNOSTIC_ROWS = (
 )
 
 
-def supervision_diagnostics(registry: ScoreRegistry, val: pd.DataFrame, test: pd.DataFrame,
-                            rows: tuple[RowSpec, ...] = DIAGNOSTIC_ROWS,
-                            seed: int = REFERENCE_SEED) -> dict[str, dict[str, float]]:
+def supervision_diagnostics(
+    registry: ScoreRegistry,
+    val: pd.DataFrame,
+    test: pd.DataFrame,
+    rows: tuple[RowSpec, ...] = DIAGNOSTIC_ROWS,
+    seed: int = REFERENCE_SEED,
+) -> dict[str, dict[str, float]]:
     """Operating point and AUROCs of every diagnostic row (seed 42 learned estimators)."""
     ctx = DiagnosticContext(registry, val, test, seed)
     return {spec.label: ROW_KINDS[spec.kind](ctx, spec) for spec in rows}
@@ -112,8 +116,10 @@ def supervision_diagnostics(registry: ScoreRegistry, val: pd.DataFrame, test: pd
 
 def tau_rules(rows: tuple[RowSpec, ...] = DIAGNOSTIC_ROWS) -> Mapping[str, str]:
     """Human-readable threshold rule of every row (written next to the results)."""
+
     def describe(spec: RowSpec) -> str:
         if spec.kind == "rate_matched":
             return f"paper grid, validation RR closest to {spec.options['target']}"
         return f"{spec.rule} on validation U_call"
+
     return {spec.label: describe(spec) for spec in rows}

@@ -34,8 +34,11 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--frame", default=str(canonical_frame_path()), help="source router frame")
     ap.add_argument("--branch-outputs", default=str(merged_branch_outputs_path()), help="source questions and gold")
     ap.add_argument("--observations", default=str(observations_dir()), help="outputs of the observation targets")
-    ap.add_argument("--qwen25-raw-dir", default=str(qwen25_raw_dir()),
-                    help="branch shards of Qwen2.5-7B-Instruct (generate_branches.py --generator qwen25_7b)")
+    ap.add_argument(
+        "--qwen25-raw-dir",
+        default=str(qwen25_raw_dir()),
+        help="branch shards of Qwen2.5-7B-Instruct (generate_branches.py --generator qwen25_7b)",
+    )
     ap.add_argument("--targets", default=",".join(TARGETS))
     ap.add_argument("--out-dir", default=str(transfer_dir("targets")))
     return ap.parse_args()

@@ -16,9 +16,14 @@ from benerag.data.distractors import (
 pytest.importorskip("rank_bm25")
 
 DOCS = [f"Document {i} talks about topic{i}. It mentions city{i % 3} and river{i % 5}." for i in range(12)]
-ROWS = pd.DataFrame({"qid": [f"q{i}" for i in range(24)], "dataset": "toy",
-                     "question": [f"Which river is near city{i % 3}?" for i in range(24)],
-                     "source_document": [DOCS[i // 2] for i in range(24)]})
+ROWS = pd.DataFrame(
+    {
+        "qid": [f"q{i}" for i in range(24)],
+        "dataset": "toy",
+        "question": [f"Which river is near city{i % 3}?" for i in range(24)],
+        "source_document": [DOCS[i // 2] for i in range(24)],
+    }
+)
 
 
 def test_pool_is_seeded_and_bounded():

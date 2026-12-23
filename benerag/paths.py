@@ -293,9 +293,11 @@ def protocol_frame_path(name: str) -> Path:
 
 def protocol_context_path(name: str) -> Path:
     """``qid -> context`` file a protocol reads: the canonical contexts, a BGE pool, or a pool-context variant."""
-    registered = {"canonical_dist5": distractor_contexts_path,
-                  "bge_pool_trainval": lambda: bge_pool_dir("trainval") / "contexts.jsonl",
-                  "bge_pool_test": lambda: bge_pool_dir("test") / "contexts.jsonl"}
+    registered = {
+        "canonical_dist5": distractor_contexts_path,
+        "bge_pool_trainval": lambda: bge_pool_dir("trainval") / "contexts.jsonl",
+        "bge_pool_test": lambda: bge_pool_dir("test") / "contexts.jsonl",
+    }
     return registered[name]() if name in registered else contexts_path(name)
 
 

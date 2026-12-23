@@ -51,9 +51,11 @@ from benerag.paths import observations_dir, qwen25_raw_dir, raw_branches_dir, so
 TARGET_BATCH_SIZE = 48
 # Raw-output directory of each branch generator; both read the source inputs of the canonical split.
 BRANCH_RAW_DIRS: dict[str, Callable[[], Path]] = {SOURCE_GENERATOR: raw_branches_dir, QWEN25_GENERATOR: qwen25_raw_dir}
-EXTRA_SOURCES = {"llm": lambda rows, args: {},
-                 "rag": lambda rows, args: dict(zip(rows["qid"], rows["context"], strict=True)),
-                 "conf": lambda rows, args: first_samples(args.first_samples or default_first_samples(args))}
+EXTRA_SOURCES = {
+    "llm": lambda rows, args: {},
+    "rag": lambda rows, args: dict(zip(rows["qid"], rows["context"], strict=True)),
+    "conf": lambda rows, args: first_samples(args.first_samples or default_first_samples(args)),
+}
 
 
 def default_inputs(generator: str) -> Path:
@@ -61,8 +63,9 @@ def default_inputs(generator: str) -> Path:
     return source_inputs_path() if generator in BRANCH_RAW_DIRS else targets_dir() / "inputs.jsonl"
 
 
-def default_output(generator: str, job: str, seed: int, shard: Shard, limit: int | None = None,
-                   subset: str | None = None) -> Path:
+def default_output(
+    generator: str, job: str, seed: int, shard: Shard, limit: int | None = None, subset: str | None = None
+) -> Path:
     """Keep partial runs outside full-output globs, preserving Appendix I.1 paths."""
     branch = generator in BRANCH_RAW_DIRS
     directory = BRANCH_RAW_DIRS[generator]() if branch else observations_dir()
@@ -98,20 +101,37 @@ def default_first_samples(args: argparse.Namespace) -> list[Path]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--generator", default=SOURCE_GENERATOR, choices=sorted(k for k, g in GENERATORS.items()
-                                                                                if g.backend == "hf"))
+    parser.add_argument(
+        "--generator", default=SOURCE_GENERATOR, choices=sorted(k for k, g in GENERATORS.items() if g.backend == "hf")
+    )
     parser.add_argument("--job", required=True, choices=["llm", "conf", "rag"])
-    parser.add_argument("--inputs", type=Path, help="parquet or JSONL with qid, question[, context] (default: the "
-                        "source inputs for the branch generators, the target inputs otherwise)")
-    parser.add_argument("--first-samples", type=Path, nargs="*", default=[],
-                        help="llm outputs for conf (default: suite llm.jsonl or the generator's llm outputs)")
-    parser.add_argument("--out", type=Path, help="output JSONL (default: <raw dir>/<job>_<shard>.jsonl for the branch "
-                        "generators, <observations>/<generator>_<job>[_extra][_<shard>].jsonl otherwise)")
+    parser.add_argument(
+        "--inputs",
+        type=Path,
+        help="parquet or JSONL with qid, question[, context] (default: the "
+        "source inputs for the branch generators, the target inputs otherwise)",
+    )
+    parser.add_argument(
+        "--first-samples",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="llm outputs for conf (default: suite llm.jsonl or the generator's llm outputs)",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="output JSONL (default: <raw dir>/<job>_<shard>.jsonl for the branch "
+        "generators, <observations>/<generator>_<job>[_extra][_<shard>].jsonl otherwise)",
+    )
     parser.add_argument("--set", help="keep only input rows of this set (target inputs have a 'set' column)")
     parser.add_argument("--limit", type=int, help="first N input rows only (e.g. a greedy path check)")
     parser.add_argument("--shard", default="0/1")
-    parser.add_argument("--batch-size", type=int,
-                        help=f"default: {BRANCH_BATCH_SIZES} for the branch generators, else {TARGET_BATCH_SIZE}")
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        help=f"default: {BRANCH_BATCH_SIZES} for the branch generators, else {TARGET_BATCH_SIZE}",
+    )
     parser.add_argument("--k", type=int, help="samples per question (default: the generator's K)")
     parser.add_argument("--seed", type=int, default=TARGET_SEED, help="process seed (process-seeded generators)")
     parser.add_argument("--device", default="cuda:0")

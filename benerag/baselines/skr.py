@@ -58,8 +58,13 @@ def build_labels(frame: pd.DataFrame) -> pd.DataFrame:
 def label_counts(train: pd.DataFrame) -> dict[str, int]:
     """Training-label counts of Appendix D.3: full split, discarded and kept pairs, skip / retrieve labels."""
     kept = train[~train["discard"]]
-    return {"full_train": len(train), "discarded": int(train["discard"].sum()), "retained": len(kept),
-            "positive_skip": int(kept["skr_positive"].sum()), "negative_retrieve": int((kept["skr_positive"] == 0).sum())}
+    return {
+        "full_train": len(train),
+        "discarded": int(train["discard"].sum()),
+        "retained": len(kept),
+        "positive_skip": int(kept["skr_positive"].sum()),
+        "negative_retrieve": int((kept["skr_positive"] == 0).sum()),
+    }
 
 
 def tau_candidates(val_scores: np.ndarray) -> np.ndarray:
@@ -92,8 +97,9 @@ def build_classifier(model_name: str, local_files_only: bool = False, revision: 
     class SKRClassifier(nn.Module):
         def __init__(self) -> None:
             super().__init__()
-            self.encoder = BertModel.from_pretrained(model_name, revision=revision, local_files_only=local_files_only,
-                                                     attn_implementation="sdpa")
+            self.encoder = BertModel.from_pretrained(
+                model_name, revision=revision, local_files_only=local_files_only, attn_implementation="sdpa"
+            )
             self.head = nn.Linear(self.encoder.config.hidden_size, 2)
 
         def forward(self, encoded: Any) -> Any:
@@ -110,8 +116,9 @@ class SKRTrainer:
 
         self.config, self.device = config, device
         self.cuda = str(device).startswith("cuda")
-        self.tokenizer = AutoTokenizer.from_pretrained(config.model_name, revision=config.model_revision,
-                                                       local_files_only=local_files_only)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            config.model_name, revision=config.model_revision, local_files_only=local_files_only
+        )
         set_determinism(config.seed, self.cuda)
         self.model = build_classifier(config.model_name, local_files_only, config.model_revision).to(device)
         self.encoded: dict[str, Any] = {}
@@ -135,13 +142,18 @@ class SKRTrainer:
         n = len(self.labels[name])
         order = np.random.default_rng(self.config.seed).permutation(n) if shuffle else np.arange(n)
         for start in range(0, n, batch_size):
-            rows = order[start:start + batch_size]
+            rows = order[start : start + batch_size]
             features = [{k: v[i] for k, v in self.encoded[name].items()} for i in rows]
             encoded = self.tokenizer.pad(features, padding=True, return_tensors="pt").to(self.device)
             yield encoded, torch.tensor(self.labels[name][rows], device=self.device)
 
-    def train(self, optimizer: Any, epochs: range, log: Callable[[str], None] = print,
-              on_epoch_end: Callable[[int], None] | None = None) -> None:
+    def train(
+        self,
+        optimizer: Any,
+        epochs: range,
+        log: Callable[[str], None] = print,
+        on_epoch_end: Callable[[int], None] | None = None,
+    ) -> None:
         """Run the given epochs of unweighted cross-entropy training."""
         from torch import nn
 
@@ -157,8 +169,10 @@ class SKRTrainer:
                 loss.backward()
                 optimizer.step()
                 if step % 100 == 0 or step == steps_per_epoch:
-                    log(f"[skr] epoch {epoch + 1} step {step}/{steps_per_epoch} loss {loss.item():.4f} "
-                        f"elapsed {time.time() - start:.0f}s")
+                    log(
+                        f"[skr] epoch {epoch + 1} step {step}/{steps_per_epoch} loss {loss.item():.4f} "
+                        f"elapsed {time.time() - start:.0f}s"
+                    )
             if on_epoch_end is not None:
                 on_epoch_end(epoch + 1)
 
@@ -188,9 +202,17 @@ def save_checkpoint(path: Path, model: Any, optimizer: Any, epoch: int, elapsed:
     import torch
 
     with Path(path).open("xb") as stream:
-        torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "epoch": epoch,
-                    "rng": torch.get_rng_state(), "cuda_rng": torch.cuda.get_rng_state_all() if cuda else [],
-                    "elapsed_seconds": elapsed}, stream)
+        torch.save(
+            {
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "epoch": epoch,
+                "rng": torch.get_rng_state(),
+                "cuda_rng": torch.cuda.get_rng_state_all() if cuda else [],
+                "elapsed_seconds": elapsed,
+            },
+            stream,
+        )
 
 
 def load_checkpoint(path: Path, model: Any, optimizer: Any, cuda: bool) -> tuple[int, float]:

@@ -45,10 +45,12 @@ def parse_args() -> argparse.Namespace:
     add_input_arguments(ap)
     ap.add_argument("--merged", default=str(merged_branch_outputs_path()))
     ap.add_argument("--generations", default=str(repeats_dir() / "rep_gen.jsonl"), help="repeated generations JSONL")
-    ap.add_argument("--blocks", default=str(repeats_dir() / "blocks.json"),
-                    help="block log JSON of the repeated generation")
-    ap.add_argument("--checkpoint", action="append", default=[], help="NAME=PATH with NAME in benerag, fb, fc, qb, "
-                    "fb_same-device")
+    ap.add_argument(
+        "--blocks", default=str(repeats_dir() / "blocks.json"), help="block log JSON of the repeated generation"
+    )
+    ap.add_argument(
+        "--checkpoint", action="append", default=[], help="NAME=PATH with NAME in benerag, fb, fc, qb, fb_same-device"
+    )
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--scores", default=None, help="score table (default <out-dir>/within_question/scores.parquet)")
     ap.add_argument("--out-dir", default=str(evaluation_dir()))
@@ -65,8 +67,9 @@ def score(args: argparse.Namespace) -> None:
         name, path = spec.split("=", 1)
         if name in QUESTION_ONLY:
             unique = sorted(set(rows["q_text"]))
-            mapping = dict(zip(unique, score_checkpoint(path, restrict_texts(unique, "question"), args.device),
-                               strict=True))
+            mapping = dict(
+                zip(unique, score_checkpoint(path, restrict_texts(unique, "question"), args.device), strict=True)
+            )
             rows[f"score_{name}"] = rows["q_text"].map(mapping)
         else:
             rows[f"score_{name}"] = score_checkpoint(path, rows["text"].tolist(), args.device)
@@ -81,22 +84,27 @@ def analyze(args: argparse.Namespace) -> None:
     if rows["rag_f1"].isna().any():
         raise SystemExit("repeated questions are not all canonical test questions")
     columns = {label: f"score_{est}" for label, est in ROUTERS.items() if f"score_{est}" in rows}
-    tau = select_threshold(registry_from_args(args).scores(run_stem("benerag"), "val", val["qid"]), val["llm_f1"],
-                           val["rag_f1"])
+    tau = select_threshold(
+        registry_from_args(args).scores(run_stem("benerag"), "val", val["qid"]), val["llm_f1"], val["rag_f1"]
+    )
     result = repeated_observation_tables(rows, columns, tau)
     t12, every, ext = result["table12"], result["tableF1"]["all"], result["tableF1"]["extension"]
     b = t12["BeneRAG"]
-    lines = [f"Table 12 ({t12['n_questions']} questions, tau {tau}): BeneRAG F1 {b['normal']['F1']} (RR "
-             f"{b['normal']['RR']}), exchanged {b['within_question_swap']['F1']}, original minus exchanged "
-             f"{b['diff_normal_minus_swap']} {b['diff_ci95']}; {b['n_decision_changed_questions']} decision-changing "
-             f"questions.",
-             f"Table F.1 ({every['n_questions']} questions, {every['n_label_varying']} label-varying, "
-             f"{every['n_pairs']} pairs): "
-             + ", ".join(f"{k} {v['pooled_AUROC']:.4f}" for k, v in every["auroc"].items())
-             + f"; decision exchange {every['decision_exchange']['diff']:+.4f}."]
+    lines = [
+        f"Table 12 ({t12['n_questions']} questions, tau {tau}): BeneRAG F1 {b['normal']['F1']} (RR "
+        f"{b['normal']['RR']}), exchanged {b['within_question_swap']['F1']}, original minus exchanged "
+        f"{b['diff_normal_minus_swap']} {b['diff_ci95']}; {b['n_decision_changed_questions']} decision-changing "
+        f"questions.",
+        f"Table F.1 ({every['n_questions']} questions, {every['n_label_varying']} label-varying, "
+        f"{every['n_pairs']} pairs): "
+        + ", ".join(f"{k} {v['pooled_AUROC']:.4f}" for k, v in every["auroc"].items())
+        + f"; decision exchange {every['decision_exchange']['diff']:+.4f}.",
+    ]
     for name, subset in (("all", every), ("extension", ext)):
-        lines += [f"- {name}: {k} {v['pooled_diff']:+.4f} [{v['pooled_ci95'][0]:+.4f}, {v['pooled_ci95'][1]:+.4f}]"
-                  for k, v in (subset or {}).get("contrasts", {}).items()]
+        lines += [
+            f"- {name}: {k} {v['pooled_diff']:+.4f} [{v['pooled_ci95'][0]:+.4f}, {v['pooled_ci95'][1]:+.4f}]"
+            for k, v in (subset or {}).get("contrasts", {}).items()
+        ]
     write_result(args.out_dir, "within_question", result, "Repeated observations", lines)
 
 

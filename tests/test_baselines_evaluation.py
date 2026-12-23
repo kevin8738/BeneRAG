@@ -13,8 +13,14 @@ from benerag.io import append_records, read_records, records_field
 
 @pytest.fixture
 def outcomes():
-    return pd.DataFrame({"qid": ["a", "b", "c", "d"], "dataset": ["squad_v1", "squad_v1", "hotpot_qa", "hotpot_qa"],
-                         "llm_f1": [1.0, 0.0, 0.5, 0.0], "rag_f1": [0.0, 1.0, 0.5, 1.0]})
+    return pd.DataFrame(
+        {
+            "qid": ["a", "b", "c", "d"],
+            "dataset": ["squad_v1", "squad_v1", "hotpot_qa", "hotpot_qa"],
+            "llm_f1": [1.0, 0.0, 0.5, 0.0],
+            "rag_f1": [0.0, 1.0, 0.5, 1.0],
+        }
+    )
 
 
 def test_policy_metrics(outcomes):
@@ -28,8 +34,9 @@ def test_policy_metrics(outcomes):
 def test_evaluate_fixed_rule_and_gains(outcomes):
     rowen_result = evaluate_rule("rowen", decision_rule("rowen"), [1.0, 0.0, 0.5, 1.0], outcomes)
     assert rowen_result.decisions.tolist() == [False, True, True, False]
-    reference = reference_policy("ref", np.array([0.1, 0.9]), np.array([0.1, 0.9, 0.1, 0.9]),
-                                 outcomes.iloc[[0, 1]], outcomes, tau=0.5)
+    reference = reference_policy(
+        "ref", np.array([0.1, 0.9]), np.array([0.1, 0.9, 0.1, 0.9]), outcomes.iloc[[0, 1]], outcomes, tau=0.5
+    )
     gains = gain_columns(reference, rowen_result, "ref - rowen")
     np.testing.assert_allclose(gains["ref - rowen F1"], [0.0, 0.0, 0.0, 1.0])
     np.testing.assert_allclose(gains["ref - rowen U"], [0.0, 0.0, 0.1, 0.9])
@@ -55,8 +62,9 @@ def test_fixed_policies(outcomes):
 def test_read_records_first_wins_and_skips_cut_lines(tmp_path):
     first, second = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
     first.write_text(json.dumps({"qid": 1, "z": 0.5}) + "\n" + '{"qid": "2", "z"', encoding="utf-8")
-    second.write_text(json.dumps({"qid": "1", "z": 0.9}) + "\n" + json.dumps({"qid": "2", "z": 0.1}) + "\n",
-                      encoding="utf-8")
+    second.write_text(
+        json.dumps({"qid": "1", "z": 0.9}) + "\n" + json.dumps({"qid": "2", "z": 0.1}) + "\n", encoding="utf-8"
+    )
     records = read_records([first, second])
     assert records_field(records, ["1", "2"], "z") == [0.5, 0.1]
     with pytest.raises(KeyError):
@@ -78,8 +86,18 @@ def test_rowen_token_counts():
 
 
 def test_rowen_measured_overhead():
-    tokens = {"para_in": 1, "para_out": 2, "trans_in": 3, "trans_out": 4, "en_in": [1, 1], "en_out": [2, 2],
-              "zh_in": [1, 1], "zh_out": [1, 1], "judge_in": [5, 5], "judge_out": [1, 1]}
+    tokens = {
+        "para_in": 1,
+        "para_out": 2,
+        "trans_in": 3,
+        "trans_out": 4,
+        "en_in": [1, 1],
+        "en_out": [2, 2],
+        "zh_in": [1, 1],
+        "zh_out": [1, 1],
+        "judge_in": [5, 5],
+        "judge_out": [1, 1],
+    }
     assert rowen.measured_overhead([{"tokens": tokens}]) == (18.0, 14.0)
 
 

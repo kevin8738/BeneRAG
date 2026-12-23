@@ -6,8 +6,9 @@ from benerag.router.serialize import serialize_observation
 
 def test_observation_text_keeps_the_first_three_samples():
     obs = Observation("Who wrote Hamlet?", ["Shakespeare", "William Shakespeare", "Marlowe", "Kyd"], 0.9)
-    assert obs.text() == serialize_observation("Who wrote Hamlet?", ["Shakespeare", "William Shakespeare", "Marlowe"],
-                                               0.9)
+    assert obs.text() == serialize_observation(
+        "Who wrote Hamlet?", ["Shakespeare", "William Shakespeare", "Marlowe"], 0.9
+    )
 
 
 def test_confidence_reply_uses_the_unified_rule():

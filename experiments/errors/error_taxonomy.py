@@ -69,18 +69,30 @@ def default_config() -> tuple[str, list[str], dict[str, GeneratorSpec]]:
     targets, scores, obs = transfer_dir("targets"), transfer_dir("scores"), observations_dir()
 
     def target_scores(name: str) -> dict:
-        return {"scores": (str(scores / f"{name}_test.csv"), "benerag"), "fc_scores": (str(scores / f"{name}_test.csv"), "fc"),
-                "outcomes": str(targets / f"{name}_test.parquet")}
+        return {
+            "scores": (str(scores / f"{name}_test.csv"), "benerag"),
+            "fc_scores": (str(scores / f"{name}_test.csv"), "fc"),
+            "outcomes": str(targets / f"{name}_test.parquet"),
+        }
 
-    specs = {"qwen35": GeneratorSpec("qwen35", (str(score_file(run_stem("benerag"), "test")), "score"),
-                                     (str(score_file(run_stem("fc"), "test")), "score"),
-                                     branch_table=str(merged_branch_outputs_path())),
-             "qwen25": GeneratorSpec("qwen25", branch_table=str(qwen25_branch_outputs_path()),
-                                     **target_scores("qwen25"))}
+    specs = {
+        "qwen35": GeneratorSpec(
+            "qwen35",
+            (str(score_file(run_stem("benerag"), "test")), "score"),
+            (str(score_file(run_stem("fc"), "test")), "score"),
+            branch_table=str(merged_branch_outputs_path()),
+        ),
+        "qwen25": GeneratorSpec("qwen25", branch_table=str(qwen25_branch_outputs_path()), **target_scores("qwen25")),
+    }
     for name in OBSERVATION_TARGETS:
-        specs[name] = GeneratorSpec(name, gold=str(source_questions_path()), samples=str(obs / f"{name}_llm.jsonl"),
-                                    extra_samples=str(obs / f"{name}_llm_extra.jsonl"),
-                                    rag_answers=str(obs / f"{name}_rag.jsonl"), **target_scores(name))
+        specs[name] = GeneratorSpec(
+            name,
+            gold=str(source_questions_path()),
+            samples=str(obs / f"{name}_llm.jsonl"),
+            extra_samples=str(obs / f"{name}_llm_extra.jsonl"),
+            rag_answers=str(obs / f"{name}_rag.jsonl"),
+            **target_scores(name),
+        )
     return "qwen35", list(GENERATOR_ORDER), specs
 
 
@@ -109,8 +121,9 @@ def source_features(frame_path: Path, qids: list[str]) -> pd.DataFrame:
 def run(args: argparse.Namespace) -> None:
     source, order, specs = load_config(args.generators)
     qids = canonical_qids(args.split)
-    tau = args.tau if args.tau is not None else source_threshold(args.frame, args.split, args.val_scores,
-                                                                 args.val_column)
+    tau = (
+        args.tau if args.tau is not None else source_threshold(args.frame, args.split, args.val_scores, args.val_column)
+    )
     contexts = read_contexts(args.contexts, qids)
     provenance = read_provenance(args.provenance)
     out_dir = Path(args.out_dir)
@@ -131,23 +144,35 @@ def run(args: argparse.Namespace) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         cases.to_csv(out_dir / f"cases_{name}.csv", index=False, encoding="utf-8-sig")
         source_cases = cases if name == source else source_cases
-        print(f"[taxonomy] {name}: RR {result['RR']} router - F-C {result['router_minus_fc']['total_F1_difference']}",
-              flush=True)
+        print(
+            f"[taxonomy] {name}: RR {result['RR']} router - F-C {result['router_minus_fc']['total_F1_difference']}",
+            flush=True,
+        )
     sensitivity = None
     if source_cases is not None:
-        sensitivity = stratum_sensitivity(source_cases.n_samples_correct, source_cases.ctx_has_gold,
-                                          source_cases.y0.to_numpy(), source_cases.y1.to_numpy(),
-                                          source_cases[f"use_{ROUTER}"].to_numpy(bool),
-                                          source_cases[f"use_{FC}"].to_numpy(bool))
-    write_json(out_dir / "summary.json", {"tau": tau, "n": len(qids), "source": source, "generators": results,
-                                          "sensitivity_source": sensitivity})
+        sensitivity = stratum_sensitivity(
+            source_cases.n_samples_correct,
+            source_cases.ctx_has_gold,
+            source_cases.y0.to_numpy(),
+            source_cases.y1.to_numpy(),
+            source_cases[f"use_{ROUTER}"].to_numpy(bool),
+            source_cases[f"use_{FC}"].to_numpy(bool),
+        )
+    write_json(
+        out_dir / "summary.json",
+        {"tau": tau, "n": len(qids), "source": source, "generators": results, "sensitivity_source": sensitivity},
+    )
     print(f"-> {out_dir}")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--generators", type=Path, default=None,
-                    help="JSON generator configuration (default: the outputs at the default paths)")
+    ap.add_argument(
+        "--generators",
+        type=Path,
+        default=None,
+        help="JSON generator configuration (default: the outputs at the default paths)",
+    )
     ap.add_argument("--split", type=Path, default=canonical_split_path())
     ap.add_argument("--frame", type=Path, default=canonical_frame_path())
     ap.add_argument("--contexts", type=Path, default=distractor_contexts_path())

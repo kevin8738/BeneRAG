@@ -120,8 +120,10 @@ def cmd_agree(args: argparse.Namespace) -> None:
     cases = pd.read_csv(args.cases, dtype={"qid": str}, encoding="utf-8-sig", keep_default_na=False)
     result = sufficiency_agreement(cases, read_sufficiency_labels(args.labels))
     write_json(args.out, result)
-    print(f"agreement {result['agreement_gold_vs_sufficient']} kappa {result['kappa']} over {result['n_errors']} "
-          f"errors -> {args.out}")
+    print(
+        f"agreement {result['agreement_gold_vs_sufficient']} kappa {result['kappa']} over {result['n_errors']} "
+        f"errors -> {args.out}"
+    )
 
 
 def main() -> None:
@@ -132,8 +134,12 @@ def main() -> None:
     p.add_argument("--contexts", type=Path, default=distractor_contexts_path())
     p.add_argument("--out-dir", type=Path, default=errors_dir("sufficiency"))
     p = sub.add_parser("judge")
-    p.add_argument("--cases-dir", type=Path, default=errors_dir("sufficiency"),
-                   help="directory with judge_cases.csv and judge_prompt.txt written by cases")
+    p.add_argument(
+        "--cases-dir",
+        type=Path,
+        default=errors_dir("sufficiency"),
+        help="directory with judge_cases.csv and judge_prompt.txt written by cases",
+    )
     p.add_argument("--judgments", type=Path, default=errors_dir("sufficiency", "judgments.jsonl"))
     p.add_argument("--confirm-api", action="store_true", help="required: one paid GPT-4.1 call per case")
     p.add_argument("--workers", type=int, default=8)

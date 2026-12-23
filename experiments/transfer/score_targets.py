@@ -66,8 +66,11 @@ def main() -> None:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
     routers = named_paths(args.router) or {r: checkpoint_path(run_stem(r)) for r in TARGET_ROUTERS}
     gates = {**{r: score_file(run_stem(r), "test") for r in TARGET_ROUTERS}, **named_paths(args.gate_scores)}
-    frames = {t: read_table(Path(args.frames_dir) / f"{t}_test.parquet", columns=["qid", "text"])
-              for t in args.targets.split(",") if t}
+    frames = {
+        t: read_table(Path(args.frames_dir) / f"{t}_test.parquet", columns=["qid", "text"])
+        for t in args.targets.split(",")
+        if t
+    }
     for name, checkpoint in routers.items():
         loader_gate(name, checkpoint, gates.get(name), args)
         for target, frame in frames.items():

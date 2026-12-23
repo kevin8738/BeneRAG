@@ -24,8 +24,9 @@ def main() -> None:
     ap.add_argument("--sweep", default=str(evaluation_dir("threshold_sweep.json")))
     ap.add_argument("--out", default=str(figures_dir() / "matched_budget_f1.pdf"))
     args = ap.parse_args()
-    matched_budget_figure(read_json(args.diagnostics)["rows"], read_json(args.budgets)["budget_F1"],
-                          read_json(args.sweep), args.out)
+    matched_budget_figure(
+        read_json(args.diagnostics)["rows"], read_json(args.budgets)["budget_F1"], read_json(args.sweep), args.out
+    )
 
 
 if __name__ == "__main__":

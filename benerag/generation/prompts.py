@@ -66,11 +66,13 @@ def job_messages(job: str, question: object, extra: object = None) -> Messages:
 
 def render_messages(tokenizer, messages: Messages, chat_template_kwargs: Mapping[str, object] | None = None) -> str:
     """Prompt string of a local generator's chat template, ending with the generation prompt."""
-    return tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=False,
-                                         **dict(chat_template_kwargs or {}))
+    return tokenizer.apply_chat_template(
+        messages, add_generation_prompt=True, tokenize=False, **dict(chat_template_kwargs or {})
+    )
 
 
-def render_chat_prompt(tokenizer, system: str, user: str,
-                       chat_template_kwargs: Mapping[str, object] | None = None) -> str:
+def render_chat_prompt(
+    tokenizer, system: str, user: str, chat_template_kwargs: Mapping[str, object] | None = None
+) -> str:
     """Rendered prompt of one (system, user) pair."""
     return render_messages(tokenizer, chat_messages(system, user), chat_template_kwargs)

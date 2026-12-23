@@ -27,8 +27,10 @@ def main() -> None:
     report = raw_integrity(args.raw_dir, read_split(args.split))
     write_json(args.out, report)
     conf = report["conf"]
-    print(f"confidence first-token parse failures: {conf['strict_parse_fail']} "
-          f"({conf['strict_fail_test']} of {conf['test_n']} test questions)")
+    print(
+        f"confidence first-token parse failures: {conf['strict_parse_fail']} "
+        f"({conf['strict_fail_test']} of {conf['test_n']} test questions)"
+    )
 
 
 if __name__ == "__main__":

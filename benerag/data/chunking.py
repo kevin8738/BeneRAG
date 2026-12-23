@@ -25,8 +25,9 @@ CONTEXT_SEPARATOR = "\n\n"
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
-def split_text_windows(text: object, window: int = WINDOW_CHARS, stride: int = STRIDE_CHARS,
-                       max_windows: int = MAX_WINDOWS) -> list[str]:
+def split_text_windows(
+    text: object, window: int = WINDOW_CHARS, stride: int = STRIDE_CHARS, max_windows: int = MAX_WINDOWS
+) -> list[str]:
     """Chunks of one paragraph: its sentences, the paragraph itself, or overlapping character windows."""
     text = str(text).strip()
     if not text:
@@ -39,7 +40,7 @@ def split_text_windows(text: object, window: int = WINDOW_CHARS, stride: int = S
     windows: list[str] = []
     start = 0
     while start < len(text) and len(windows) < max_windows:
-        chunk = text[start:start + window].strip()
+        chunk = text[start : start + window].strip()
         if chunk:
             windows.append(chunk)
         if start + window >= len(text):
@@ -98,8 +99,9 @@ def rank_by_score(scores: Sequence[float]) -> list[int]:
     return sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
 
 
-def join_context(chunks: Sequence[str], ranking: Sequence[int], top_k: int = TOP_K,
-                 max_chars: int = CONTEXT_CHARS) -> str:
+def join_context(
+    chunks: Sequence[str], ranking: Sequence[int], top_k: int = TOP_K, max_chars: int = CONTEXT_CHARS
+) -> str:
     """The first ``top_k`` ranked chunks joined by blank lines and cut to ``max_chars`` characters."""
     return CONTEXT_SEPARATOR.join(chunks[i] for i in ranking[:top_k])[:max_chars]
 
@@ -109,8 +111,7 @@ def bm25_ranking(chunks: Sequence[str], question: object) -> list[int]:
     return rank_by_score(bm25_scores(chunks, question)) if chunks else []
 
 
-def own_document_context(document: object, question: object, top_k: int = TOP_K,
-                         max_chars: int = CONTEXT_CHARS) -> str:
+def own_document_context(document: object, question: object, top_k: int = TOP_K, max_chars: int = CONTEXT_CHARS) -> str:
     """Distractor-free context (Appendix H.5): BM25 top-k over the chunks of the question's own source document."""
     chunks = document_chunks(document)
     if not chunks:

@@ -37,8 +37,9 @@ def rescore(answers: Sequence[str], golds: Sequence[list[str]], normalize) -> np
     return np.array([token_f1(a, g, normalize) for a, g in zip(answers, golds, strict=True)])
 
 
-def normalization_sensitivity(test: pd.DataFrame, branches: pd.DataFrame, decisions: np.ndarray,
-                              margin: float = BENEFIT_EPS) -> dict[str, object]:
+def normalization_sensitivity(
+    test: pd.DataFrame, branches: pd.DataFrame, decisions: np.ndarray, margin: float = BENEFIT_EPS
+) -> dict[str, object]:
     """Label-flip rate and F1 of the fixed policy and Always RAG under both normalizations (Table 10) and the
     official-normalization F1 per dataset (Appendix E.3).
 
@@ -49,15 +50,19 @@ def normalization_sensitivity(test: pd.DataFrame, branches: pd.DataFrame, decisi
     llm_text = [majority_of_first(x) for x in branches["llm_answers"]]
     rag_text = branches["rag_answer"].astype(str).tolist()
     can_l, can_r = rescore(llm_text, golds, normalize_answer), rescore(rag_text, golds, normalize_answer)
-    deviation = (float(np.abs(can_l - test["llm_f1"].to_numpy()).max()),
-                 float(np.abs(can_r - test["rag_f1"].to_numpy()).max()))
+    deviation = (
+        float(np.abs(can_l - test["llm_f1"].to_numpy()).max()),
+        float(np.abs(can_r - test["rag_f1"].to_numpy()).max()),
+    )
     if max(deviation) >= RESCORE_TOLERANCE:
         raise ValueError(f"canonical rescoring differs from the frame outcomes: {deviation}")
     off_l, off_r = rescore(llm_text, golds, normalize_answer_squad), rescore(rag_text, golds, normalize_answer_squad)
     z_can, z_off = can_r - can_l > margin, off_r - off_l > margin
     datasets = test["dataset"].to_numpy()
     out: dict[str, object] = {
-        "n": len(test), "label_flip_rate": float((z_can != z_off).mean()), "n_flipped": int((z_can != z_off).sum()),
+        "n": len(test),
+        "label_flip_rate": float((z_can != z_off).mean()),
+        "n_flipped": int((z_can != z_off).sum()),
         "rescoring_max_deviation": deviation,
         "canonical": {"Always RAG": float(can_r.mean()), "BeneRAG": float(np.where(decisions, can_r, can_l).mean())},
         "official": {"Always RAG": float(off_r.mean()), "BeneRAG": float(np.where(decisions, off_r, off_l).mean())},
@@ -65,21 +70,33 @@ def normalization_sensitivity(test: pd.DataFrame, branches: pd.DataFrame, decisi
     for name in ("canonical", "official"):
         out[name]["BeneRAG - Always RAG"] = out[name]["BeneRAG"] - out[name]["Always RAG"]
     served_official = np.where(decisions, off_r, off_l)
-    out["per_dataset"] = {ds: {"Always RAG official": float(off_r[m].mean()),
-                               "BeneRAG official": float(served_official[m].mean())}
-                          for ds in SOURCE_DATASETS for m in [datasets == ds]}
+    out["per_dataset"] = {
+        ds: {"Always RAG official": float(off_r[m].mean()), "BeneRAG official": float(served_official[m].mean())}
+        for ds in SOURCE_DATASETS
+        for m in [datasets == ds]
+    }
     return out
 
 
-def greedy_substitution(test: pd.DataFrame, gold: Sequence[object], greedy_answers: Mapping[str, str],
-                        decisions: np.ndarray, margin: float = BENEFIT_EPS) -> dict[str, object]:
+def greedy_substitution(
+    test: pd.DataFrame,
+    gold: Sequence[object],
+    greedy_answers: Mapping[str, str],
+    decisions: np.ndarray,
+    margin: float = BENEFIT_EPS,
+) -> dict[str, object]:
     """Label-change rate, benefit correlation and the F1 of the fixed policy, Always RAG and Always LLM when one greedy
     answer replaces the majority answer (values rounded to 4 decimals as reported)."""
-    greedy_f1 = np.array([token_f1(greedy_answers[q], parse_gold_answers(g)) for q, g in zip(test["qid"], gold,
-                                                                                            strict=True)])
+    greedy_f1 = np.array(
+        [token_f1(greedy_answers[q], parse_gold_answers(g)) for q, g in zip(test["qid"], gold, strict=True)]
+    )
     rag, llm = test["rag_f1"].to_numpy(float), test["llm_f1"].to_numpy(float)
     z_can, z_greedy = rag - llm > margin, rag - greedy_f1 > margin
-    return {"n": len(test), "label_change_rate": round(float((z_can != z_greedy).mean()), 4),
-            "pearson_benefit": round(float(np.corrcoef(rag - llm, rag - greedy_f1)[0, 1]), 4),
-            "f1_benerag": round(float(np.where(decisions, rag, greedy_f1).mean()), 4),
-            "f1_always_rag": round(float(rag.mean()), 4), "f1_always_llm": round(float(greedy_f1.mean()), 4)}
+    return {
+        "n": len(test),
+        "label_change_rate": round(float((z_can != z_greedy).mean()), 4),
+        "pearson_benefit": round(float(np.corrcoef(rag - llm, rag - greedy_f1)[0, 1]), 4),
+        "f1_benerag": round(float(np.where(decisions, rag, greedy_f1).mean()), 4),
+        "f1_always_rag": round(float(rag.mean()), 4),
+        "f1_always_llm": round(float(greedy_f1.mean()), 4),
+    }

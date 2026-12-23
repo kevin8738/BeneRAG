@@ -92,8 +92,11 @@ def test_raw_files_match_job_shards_with_and_without_prefix(tmp_path):
 
 
 def test_cost_inputs_from_upstream_outputs():
-    comparison = {"pooled": {m: {"rr": r} for m, r in
-                             (("Adaptive-RAG", 0.9413), ("SKR", 0.7654), ("SeaKR", 0.9474), ("Rowen", 0.7839))}}
+    comparison = {
+        "pooled": {
+            m: {"rr": r} for m, r in (("Adaptive-RAG", 0.9413), ("SKR", 0.7654), ("SeaKR", 0.9474), ("Rowen", 0.7839))
+        }
+    }
     sample_count = {"rows": {"K=1": {"RR": 0.6731}, "K=3": {"RR": 0.5942}, "K=5": {"RR": 0.614}}}
     rates = retrieval_rates(comparison, sample_count)
     assert rates["BeneRAG (K=3)"] == 0.5942 and rates["Rowen"] == 0.7839 and len(rates) == 7

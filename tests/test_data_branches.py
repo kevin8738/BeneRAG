@@ -10,15 +10,23 @@ QIDS = ["q1", "q2", "q3"]
 
 
 def questions() -> pd.DataFrame:
-    return pd.DataFrame({"qid": QIDS, "dataset": ["squad_v1"] * 3, "question": ["Who?", "When?", "Where?"],
-                         "gold_answers": ["['Ann']", "['1999']", "['Rome', 'Roma']"],
-                         "source_document": ["d1", "d2", "d3"]})
+    return pd.DataFrame(
+        {
+            "qid": QIDS,
+            "dataset": ["squad_v1"] * 3,
+            "question": ["Who?", "When?", "Where?"],
+            "gold_answers": ["['Ann']", "['1999']", "['Rome', 'Roma']"],
+            "source_document": ["d1", "d2", "d3"],
+        }
+    )
 
 
 RAW = {
-    "llm": {"q1": {"samples": ["Ann", "Bob", "ann", "x", "y"], "answer": "x"},
-            "q2": {"samples": ["1998", "1999", "1998", "1999", "1999"]},
-            "q3": {"samples": ["Paris", "Paris", "Rome", "Rome", "Rome"]}},
+    "llm": {
+        "q1": {"samples": ["Ann", "Bob", "ann", "x", "y"], "answer": "x"},
+        "q2": {"samples": ["1998", "1999", "1998", "1999", "1999"]},
+        "q3": {"samples": ["Paris", "Paris", "Rome", "Rome", "Rome"]},
+    },
     "conf": {q: {"self_confidence_score": v} for q, v in zip(QIDS, [0.9, 0.5, 0.2], strict=True)},
     "rag": {"q1": {"answer": "Ann"}, "q2": {"answer": "in 1999"}, "q3": {"answer": "Roma"}},
 }
@@ -63,8 +71,13 @@ def test_every_raw_shard_requires_its_own_settings(tmp_path):
         (tmp_path / f"llm_{tag}.jsonl").touch()
     args = (tmp_path, check, ["eos"], "model", "revision")
     assert len(check_generation_settings(*args)) == 2
-    settings = {"job": "llm", "generate_kwargs": check["llm"], "model": "model", "revision": "revision",
-                "eos_tokens": ["eos"]}
+    settings = {
+        "job": "llm",
+        "generate_kwargs": check["llm"],
+        "model": "model",
+        "revision": "revision",
+        "eos_tokens": ["eos"],
+    }
     (tmp_path / "generation_settings_llm_s0of2.json").write_text(json.dumps(settings))
     problems = check_generation_settings(*args)
     assert len(problems) == 1 and "llm_s1of2" in problems[0]

@@ -27,8 +27,18 @@ from benerag.generation.settings import (
 
 SOURCE = GENERATORS[SOURCE_GENERATOR]
 
-__all__ = ["Messages", "SEED_BASE", "chat_messages", "eos_token_ids", "generate_texts", "greedy_kwargs",
-           "load_model", "load_tokenizer", "render_chat", "sampled_kwargs"]
+__all__ = [
+    "Messages",
+    "SEED_BASE",
+    "chat_messages",
+    "eos_token_ids",
+    "generate_texts",
+    "greedy_kwargs",
+    "load_model",
+    "load_tokenizer",
+    "render_chat",
+    "sampled_kwargs",
+]
 
 
 def load_tokenizer(local_files_only: bool = False) -> Any:
@@ -59,16 +69,29 @@ def render_chat(tokenizer: Any, messages: Messages) -> str:
 
 def greedy_kwargs(tokenizer: Any, eos_ids: Sequence[int], max_new_tokens: int) -> dict[str, Any]:
     """Greedy decoding settings."""
-    return dict(do_sample=False, max_new_tokens=max_new_tokens, repetition_penalty=REPETITION_PENALTY,
-                eos_token_id=list(eos_ids), pad_token_id=tokenizer.pad_token_id)
+    return dict(
+        do_sample=False,
+        max_new_tokens=max_new_tokens,
+        repetition_penalty=REPETITION_PENALTY,
+        eos_token_id=list(eos_ids),
+        pad_token_id=tokenizer.pad_token_id,
+    )
 
 
-def sampled_kwargs(tokenizer: Any, eos_ids: Sequence[int], max_new_tokens: int, temperature: float,
-                   top_p: float) -> dict[str, Any]:
+def sampled_kwargs(
+    tokenizer: Any, eos_ids: Sequence[int], max_new_tokens: int, temperature: float, top_p: float
+) -> dict[str, Any]:
     """Nucleus-sampling settings (top-k 20, repetition penalty 1.05)."""
-    return dict(do_sample=True, temperature=temperature, top_p=top_p, top_k=TOP_K, max_new_tokens=max_new_tokens,
-                repetition_penalty=REPETITION_PENALTY, eos_token_id=list(eos_ids),
-                pad_token_id=tokenizer.pad_token_id)
+    return dict(
+        do_sample=True,
+        temperature=temperature,
+        top_p=top_p,
+        top_k=TOP_K,
+        max_new_tokens=max_new_tokens,
+        repetition_penalty=REPETITION_PENALTY,
+        eos_token_id=list(eos_ids),
+        pad_token_id=tokenizer.pad_token_id,
+    )
 
 
 generate_texts = hf.generate_texts

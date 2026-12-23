@@ -56,9 +56,15 @@ def main() -> None:
         if run is not None:
             repetitions[name] = {m: {k: v[k] for k in ea.REPEAT_FIELDS} for m, v in ea.summarize(run).items()}
     paired = ea.paired_differences(records, list(methods))
-    summary = {"main_run": args.main_rep, "pool": sorted(set(main_run["pool"])), "methods": methods,
-               "paired_vs_benerag_par": paired, "repetitions": repetitions,
-               "repetition_spread": ea.repetition_summary(repetitions), "ratios": ea.latency_ratios(methods)}
+    summary = {
+        "main_run": args.main_rep,
+        "pool": sorted(set(main_run["pool"])),
+        "methods": methods,
+        "paired_vs_benerag_par": paired,
+        "repetitions": repetitions,
+        "repetition_spread": ea.repetition_summary(repetitions),
+        "ratios": ea.latency_ratios(methods),
+    }
     write_json(args.out / "summary.json", summary)
     write_table(args.out / "figure_data.csv", ea.figure_data(methods))
     table = ea.table16_markdown(methods, paired)

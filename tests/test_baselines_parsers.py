@@ -24,8 +24,9 @@ def test_rowen_verdicts():
 
 
 def test_rowen_messages():
-    assert rowen.paraphrase_messages("Q?") == [{"role": "user", "content": (
-        "For the question [Q?], provide 6 semantically equivalent questions.")}]
+    assert rowen.paraphrase_messages("Q?") == [
+        {"role": "user", "content": ("For the question [Q?], provide 6 semantically equivalent questions.")}
+    ]
     assert rowen.translate_messages(["a?", "b?"])[0]["content"].endswith("\n1. a?\n2. b?")
     assert rowen.english_answer_messages("Q?")[1]["content"] == "Question: Q?\nAnswer:"
 
@@ -43,8 +44,10 @@ def test_yes_no_parser_and_decisions():
 
 
 def test_selfrag_prompts():
-    assert selfrag.prompt("aligned", "Q?") == ("### Instruction:\nAnswer with the shortest span that answers the "
-                                               "question. Do not explain.\nQuestion: Q?\nAnswer:\n\n### Response:\n")
+    assert selfrag.prompt("aligned", "Q?") == (
+        "### Instruction:\nAnswer with the shortest span that answers the "
+        "question. Do not explain.\nQuestion: Q?\nAnswer:\n\n### Response:\n"
+    )
     with_doc = selfrag.prompt_with_passage("short_answer", "Q?", "p" * 2000)
     assert with_doc.endswith("[Retrieval]<paragraph>" + "p" * 1200 + "</paragraph>")
     assert "Short answer:" in selfrag.prompt("short_answer", "Q?")

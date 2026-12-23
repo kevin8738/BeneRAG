@@ -15,15 +15,24 @@ from benerag.protocols.registry import RetrievalProtocol
 
 
 def corpus():
-    return pd.DataFrame({"qid": ["a", "b", "c"], "dataset": ["d1", "d1", "d2"], "question": ["qa", 1.5, "qc"],
-                         "gold_answers": ["['x']"] * 3, "source_document": ["Doc a.", "Doc b.", "Doc c."],
-                         "split": ["train", "val", "test"]})
+    return pd.DataFrame(
+        {
+            "qid": ["a", "b", "c"],
+            "dataset": ["d1", "d1", "d2"],
+            "question": ["qa", 1.5, "qc"],
+            "gold_answers": ["['x']"] * 3,
+            "source_document": ["Doc a.", "Doc b.", "Doc c."],
+            "split": ["train", "val", "test"],
+        }
+    )
 
 
 def test_clean_context_is_the_own_document_top3():
     pytest.importorskip("rank_bm25")
     document = "Rome is in Italy. Paris is in France.\n\nBerlin is in Germany."
-    assert clean_context(document, "where is rome") == "Rome is in Italy.\n\nParis is in France.\n\nBerlin is in Germany."
+    assert (
+        clean_context(document, "where is rome") == "Rome is in Italy.\n\nParis is in France.\n\nBerlin is in Germany."
+    )
     assert clean_context("x" * 800, "x") == "x" * 420 + "\n\n" + "x" * 278
     assert clean_context("", "q") == ""
 
@@ -40,9 +49,18 @@ def test_inputs_keep_corpus_order_and_config_keys():
 def test_protocol_inputs_from_jsonl(tmp_path):
     for name, rows in {"p1": [("a", "A1"), ("b", "B1")], "p2": [("a", "A2"), ("b", "B2")]}.items():
         (tmp_path / f"{name}.jsonl").write_text(
-            "".join(json.dumps({"qid": q, "context": c}) + "\n" for q, c in rows), encoding="utf-8")
-    protocol = RetrievalProtocol(name="toy", description="", context="jsonl", n_questions=4, retrainable=False,
-                                 reference_batch_size=8, context_files=("p1", "p2"), configs=("x", "y"))
+            "".join(json.dumps({"qid": q, "context": c}) + "\n" for q, c in rows), encoding="utf-8"
+        )
+    protocol = RetrievalProtocol(
+        name="toy",
+        description="",
+        context="jsonl",
+        n_questions=4,
+        retrainable=False,
+        reference_batch_size=8,
+        context_files=("p1", "p2"),
+        configs=("x", "y"),
+    )
     sources = ContextSources(corpus=corpus(), context_path=lambda n: tmp_path / f"{n}.jsonl")
     table = protocol_inputs(protocol, sources)
     assert table["key"].tolist() == ["x:a", "x:b", "y:a", "y:b"]

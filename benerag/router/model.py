@@ -51,11 +51,13 @@ class BenefitRouter(nn.Module):
         super().__init__()
         from transformers import AutoModel
 
-        self.enc = AutoModel.from_pretrained(encoder_name, revision=ENCODER_REVISIONS.get(encoder_name),
-                                             dtype=torch.float32)
+        self.enc = AutoModel.from_pretrained(
+            encoder_name, revision=ENCODER_REVISIONS.get(encoder_name), dtype=torch.float32
+        )
         hidden = self.enc.config.hidden_size
-        self.head = nn.Sequential(nn.Linear(hidden, HEAD_HIDDEN), nn.GELU(), nn.Dropout(HEAD_DROPOUT),
-                                  nn.Linear(HEAD_HIDDEN, 1))
+        self.head = nn.Sequential(
+            nn.Linear(hidden, HEAD_HIDDEN), nn.GELU(), nn.Dropout(HEAD_DROPOUT), nn.Linear(HEAD_HIDDEN, 1)
+        )
 
     def forward(self, encoding: dict[str, torch.Tensor]) -> torch.Tensor:
         hidden = self.enc(**encoding).last_hidden_state
@@ -80,5 +82,5 @@ def token_lengths(tokenizer, texts: Sequence[str], batch_size: int = 4096) -> np
     in full by the router when its length is at most the 256-token limit (Appendix C.1, checked in Appendix D.1)."""
     lengths: list[int] = []
     for start in range(0, len(texts), batch_size):
-        lengths += [len(ids) for ids in tokenizer(list(texts[start:start + batch_size]))["input_ids"]]
+        lengths += [len(ids) for ids in tokenizer(list(texts[start : start + batch_size]))["input_ids"]]
     return np.asarray(lengths, dtype=np.int64)

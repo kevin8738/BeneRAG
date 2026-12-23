@@ -42,7 +42,7 @@ def mine(corpus: pd.DataFrame, questions: pd.DataFrame, model) -> Iterator[dict]
         pool = dataset_pool(distinct_documents(rows))
         pool_tensor = dense.encode_pool_tensor(model, pool.chunks)
         for start in range(0, len(todo), dense.QUESTION_BLOCK):
-            block = todo.iloc[start:start + dense.QUESTION_BLOCK]
+            block = todo.iloc[start : start + dense.QUESTION_BLOCK]
             sims = dense.bge_pool_scores(model, pool_tensor, block["question"].tolist())
             for r, scores in zip(block.itertuples(index=False), sims, strict=True):
                 own = document_chunks(r.source_document)
@@ -57,7 +57,7 @@ def rank(pools_path: Path, questions: pd.DataFrame, model, batch: int = 128) -> 
     pools = {r["qid"]: r for r in iter_jsonl(pools_path)}
     ranker = dense.DenseRanker(model)
     for start in range(0, len(questions), batch):
-        group = questions.iloc[start:start + batch]
+        group = questions.iloc[start : start + batch]
         yield from ranker.rank([pools[q] for q in group["qid"]], group["question"].tolist())
 
 

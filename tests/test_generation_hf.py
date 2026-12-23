@@ -22,8 +22,14 @@ def test_suite_confidence_uses_the_first_sample_from_its_own_dataset(tmp_path, m
     suite = tmp_path / "transfer" / "suite" / "nq"
     suite.mkdir(parents=True)
     (suite / "llm.jsonl").write_text('{"qid": "q0", "samples": ["suite"]}\n', encoding="utf-8")
-    args = Namespace(generator="qwen35_9b", inputs=suite / "inputs.parquet", out=suite / "conf.jsonl", first_samples=[],
-                     set=None, limit=None)
+    args = Namespace(
+        generator="qwen35_9b",
+        inputs=suite / "inputs.parquet",
+        out=suite / "conf.jsonl",
+        first_samples=[],
+        set=None,
+        limit=None,
+    )
     assert EXTRA_SOURCES["conf"](ROWS.head(1), args) == {"q0": "suite"}
     args.inputs = args.out = None
     assert EXTRA_SOURCES["conf"](ROWS.head(1), args) == {"q0": "canonical"}
@@ -131,8 +137,13 @@ def test_resume_is_bound_to_inputs_settings_and_seed(tmp_path):
     initial_settings = metadata.read_bytes()
     generate()
     runner.run_unit.assert_called_once()
-    for options in ({"frame": rows.head(1)}, {"frame": rows.iloc[::-1]}, {"frame": rows.assign(question="changed")},
-                    {"contexts": dict(extra, q0="changed")}, {"seed": 44}):
+    for options in (
+        {"frame": rows.head(1)},
+        {"frame": rows.iloc[::-1]},
+        {"frame": rows.assign(question="changed")},
+        {"contexts": dict(extra, q0="changed")},
+        {"seed": 44},
+    ):
         with pytest.raises(ValueError, match="resume"):
             generate(**options)
     runner.settings.return_value["batch_size"] = 2
@@ -149,8 +160,9 @@ def test_resume_is_bound_to_inputs_settings_and_seed(tmp_path):
 
 def test_partial_confidence_resolves_matching_llm_outputs(tmp_path, monkeypatch):
     monkeypatch.setenv("BENERAG_DATA", str(tmp_path))
-    args = Namespace(generator="qwen35_9b", inputs=None, out=None, first_samples=[], limit=1, set=None,
-                     seed=42, shard="0/1")
+    args = Namespace(
+        generator="qwen35_9b", inputs=None, out=None, first_samples=[], limit=1, set=None, seed=42, shard="0/1"
+    )
     full = default_output(args.generator, "llm", 42, Shard())
     full.parent.mkdir(parents=True)
     full.write_text('{"qid":"q0","samples":["original"]}\n')
@@ -174,6 +186,7 @@ def test_confidence_validates_entire_shard_before_starting(tmp_path):
     path = tmp_path / "conf.jsonl"
     runner = Mock(job="conf")
     runner.settings.return_value = {"job": "conf", "batch_size": 1}
+
     # Process shard 0/2 only requires q0 and q2. Empty replies are valid.
     def generate(extra):
         run_job(runner, ROWS.head(4), extra, path, "cpu", "process", Shard(0, 2))

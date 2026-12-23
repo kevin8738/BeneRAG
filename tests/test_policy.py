@@ -54,7 +54,7 @@ def test_exact_budget_masks_sizes_and_draw_order():
     for b in BUDGETS:
         order = np.lexsort((ref.random(1000), -s))
         expected = np.zeros(1000, bool)
-        expected[order[:int(round(b * 1000))]] = True
+        expected[order[: int(round(b * 1000))]] = True
         assert np.array_equal(expected, masks[b])
 
 

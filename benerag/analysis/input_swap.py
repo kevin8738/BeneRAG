@@ -31,8 +31,8 @@ SWAP_SCORES = ("original", "answer_swapped", "question_swapped")
 def split_observations(texts: Sequence[str]) -> tuple[list[str], list[str], bool]:
     """Question part and answer block of each text, and whether every text splits cleanly into exactly these two."""
     ok = all(t.startswith("Question: ") and t.count(ANSWER_START) == 1 for t in texts)
-    questions = [t[:t.index(ANSWER_START)] if ANSWER_START in t else "" for t in texts]
-    blocks = [t[t.index(ANSWER_START):] if ANSWER_START in t else "" for t in texts]
+    questions = [t[: t.index(ANSWER_START)] if ANSWER_START in t else "" for t in texts]
+    blocks = [t[t.index(ANSWER_START) :] if ANSWER_START in t else "" for t in texts]
     ok = ok and all(q + b == t for q, b, t in zip(questions, blocks, texts, strict=True))
     return questions, blocks, bool(ok)
 
@@ -45,8 +45,9 @@ def within_dataset_derangement(datasets: np.ndarray, seed: int = BOOTSTRAP_SEED)
         idx = np.flatnonzero(datasets == ds)
         perm = rng.permutation(len(idx))
         partner[idx[perm]] = idx[np.roll(perm, -1)]
-    ok = bool((partner >= 0).all() and (partner != np.arange(len(datasets))).all()
-              and (datasets[partner] == datasets).all())
+    ok = bool(
+        (partner >= 0).all() and (partner != np.arange(len(datasets))).all() and (datasets[partner] == datasets).all()
+    )
     return partner, ok
 
 
@@ -56,7 +57,10 @@ def swapped_texts(texts: Sequence[str], partner: np.ndarray) -> tuple[list[str],
     if not ok:
         raise ValueError("router texts do not split into a question line and one answer block")
     n = len(texts)
-    return ([questions[i] + blocks[partner[i]] for i in range(n)], [questions[partner[i]] + blocks[i] for i in range(n)])
+    return (
+        [questions[i] + blocks[partner[i]] for i in range(n)],
+        [questions[partner[i]] + blocks[i] for i in range(n)],
+    )
 
 
 def question_score_deciles(question_only: np.ndarray) -> list[np.ndarray]:
@@ -66,8 +70,14 @@ def question_score_deciles(question_only: np.ndarray) -> list[np.ndarray]:
     return [np.flatnonzero(decile == d) for d in range(N_DECILES)]
 
 
-def swap_statistics(counts: np.ndarray, labels: np.ndarray, router: np.ndarray, question_only: np.ndarray,
-                    swaps: Mapping[str, np.ndarray], deciles: Sequence[np.ndarray]) -> dict[str, np.ndarray]:
+def swap_statistics(
+    counts: np.ndarray,
+    labels: np.ndarray,
+    router: np.ndarray,
+    question_only: np.ndarray,
+    swaps: Mapping[str, np.ndarray],
+    deciles: Sequence[np.ndarray],
+) -> dict[str, np.ndarray]:
     """Within-decile AUROCs of the router and of Q-B, the AUROC of every swap input and the answer-block decrement
     (a) - (b), per count row."""
     u_router = u_question = pairs = 0.0
@@ -92,8 +102,13 @@ def count_blocks(n: int, n_boot: int = BOOTSTRAP_REPLICATES) -> Iterator[np.ndar
         yield counts
 
 
-def input_swap_analysis(labels: np.ndarray, router: np.ndarray, question_only: np.ndarray,
-                        swaps: Mapping[str, np.ndarray], n_boot: int = BOOTSTRAP_REPLICATES) -> dict[str, dict]:
+def input_swap_analysis(
+    labels: np.ndarray,
+    router: np.ndarray,
+    question_only: np.ndarray,
+    swaps: Mapping[str, np.ndarray],
+    n_boot: int = BOOTSTRAP_REPLICATES,
+) -> dict[str, dict]:
     """Point estimate and 95% CI of every swap / within-decile statistic.
 
     ``router`` is the stored test score of the router (used for the within-decile comparison); ``swaps`` holds its
@@ -102,8 +117,10 @@ def input_swap_analysis(labels: np.ndarray, router: np.ndarray, question_only: n
     labels = np.asarray(labels, int)
     deciles = question_score_deciles(question_only)
     n = len(labels)
-    point = {k: float(v[0]) for k, v in swap_statistics(np.ones((1, n)), labels, router, question_only, swaps,
-                                                       deciles).items()}
+    point = {
+        k: float(v[0])
+        for k, v in swap_statistics(np.ones((1, n)), labels, router, question_only, swaps, deciles).items()
+    }
     draws: dict[str, list] = {k: [] for k in point}
     for counts in count_blocks(n, n_boot):
         for k, v in swap_statistics(counts, labels, router, question_only, swaps, deciles).items():

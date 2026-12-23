@@ -55,9 +55,11 @@ def test_supervision_diagnostics_rows(tmp_path):
     write_run(tmp_path, "benerag_s42", frame, margin * 0.4 + 0.5)
     write_run(tmp_path, "fc_s42", frame, 1 - frame["llm_f1"].to_numpy() * 0.8)
     val, test = (frame[frame["split"] == s].reset_index(drop=True) for s in ("val", "test"))
-    rows = (RowSpec("BeneRAG", "learned", "benerag"), RowSpec("F-C RR-matched", "rate_matched", "fc",
-                                                             options={"target": "benerag"}),
-            RowSpec("Agreement", "trigger", rule="midpoints", options={"trigger": "agreement"}))
+    rows = (
+        RowSpec("BeneRAG", "learned", "benerag"),
+        RowSpec("F-C RR-matched", "rate_matched", "fc", options={"target": "benerag"}),
+        RowSpec("Agreement", "trigger", rule="midpoints", options={"trigger": "agreement"}),
+    )
     out = supervision_diagnostics(ScoreRegistry(tmp_path), val, test, rows)
     assert out["BeneRAG"]["benefit_AUROC"] == pytest.approx(1.0)
     tau = out["Agreement"]["tau"]
@@ -71,5 +73,7 @@ def test_own_threshold_row_and_always_rag():
     val, test = (frame[frame["split"] == s].reset_index(drop=True) for s in ("val", "test"))
     score = lambda f: ((f["rag_f1"] - f["llm_f1"]) * 0.4 + 0.5).to_numpy()  # noqa: E731
     row = own_threshold_row(score(val), score(test), val, test)
-    assert row["AUROC"] == pytest.approx(1.0) and row["F1"] == pytest.approx(np.maximum(test.llm_f1, test.rag_f1).mean())
+    assert row["AUROC"] == pytest.approx(1.0) and row["F1"] == pytest.approx(
+        np.maximum(test.llm_f1, test.rag_f1).mean()
+    )
     assert always_rag_row(test)["U_call"] == pytest.approx(test["rag_f1"].mean() - 0.1)

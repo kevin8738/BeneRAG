@@ -32,8 +32,9 @@ class CountingModel:
 
     def __call__(self, input_ids, **kwargs):
         output = self.model(input_ids, **kwargs)
-        self.calls.append({"stage": "selfrag_forward", "n_seq": 1, "input_tokens": int(input_ids.shape[1]),
-                           "output_tokens": 0})
+        self.calls.append(
+            {"stage": "selfrag_forward", "n_seq": 1, "input_tokens": int(input_ids.shape[1]), "output_tokens": 0}
+        )
         return output
 
     def generate(self, **kwargs):
@@ -69,8 +70,9 @@ def _timed(run: Runner, synchronize: Callable[[], None], question: str, qid: str
     return result, time.perf_counter() - started
 
 
-def _execute(run: Runner, counter: CountingModel, synchronize: Callable[[], None], question: str,
-             qid: str) -> tuple[dict, float, str | None, int, list[dict]]:
+def _execute(
+    run: Runner, counter: CountingModel, synchronize: Callable[[], None], question: str, qid: str
+) -> tuple[dict, float, str | None, int, list[dict]]:
     """Timed run retried once; returns the result, latency, last error, attempts and the recorded calls."""
     error = None
     for attempt in range(1, ATTEMPTS + 1):
@@ -83,9 +85,15 @@ def _execute(run: Runner, counter: CountingModel, synchronize: Callable[[], None
     return {}, math.nan, error, ATTEMPTS, []
 
 
-def run_selfrag_pass(run: Runner, counter: CountingModel, synchronize: Callable[[], None],
-                     measured: Sequence[tuple[str, str]], warmup: Sequence[tuple[str, str]], out_path: Path,
-                     pool: str) -> None:
+def run_selfrag_pass(
+    run: Runner,
+    counter: CountingModel,
+    synchronize: Callable[[], None],
+    measured: Sequence[tuple[str, str]],
+    warmup: Sequence[tuple[str, str]],
+    out_path: Path,
+    pool: str,
+) -> None:
     """Warm up, then time ``run(question, qid)`` on every measured question and append one record per question.
 
     ``run`` returns the Self-RAG result with ``answer``, ``did_retrieve`` and ``retrieve_score``.
@@ -99,10 +107,25 @@ def run_selfrag_pass(run: Runner, counter: CountingModel, synchronize: Callable[
             if qid in done:
                 continue
             result, latency, error, attempts, calls = _execute(run, counter, synchronize, question, qid)
-            record = {"run_id": SELFRAG_METHOD, "rep": 1, "pool": pool, "qid": qid, "index": index,
-                      "method": SELFRAG_METHOD, "order_position": 0, "answer": str(result.get("answer", "")),
-                      "did_retrieve": bool(result.get("did_retrieve")), "score": result.get("retrieve_score"),
-                      "latency_s": latency, "stages_s": {}, "calls": calls, **token_totals(calls), "info": {},
-                      "error": error, "attempts": attempts, "time": time.strftime("%H:%M:%S")}
+            record = {
+                "run_id": SELFRAG_METHOD,
+                "rep": 1,
+                "pool": pool,
+                "qid": qid,
+                "index": index,
+                "method": SELFRAG_METHOD,
+                "order_position": 0,
+                "answer": str(result.get("answer", "")),
+                "did_retrieve": bool(result.get("did_retrieve")),
+                "score": result.get("retrieve_score"),
+                "latency_s": latency,
+                "stages_s": {},
+                "calls": calls,
+                **token_totals(calls),
+                "info": {},
+                "error": error,
+                "attempts": attempts,
+                "time": time.strftime("%H:%M:%S"),
+            }
             stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             stream.flush()

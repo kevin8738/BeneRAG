@@ -23,26 +23,43 @@ SPLITS = ("train", "validation")
 
 def squad_record(example: dict, config: str) -> dict:
     """SQuAD v1.1 question record."""
-    return {"qid": example["id"], "dataset": "squad_v1", "question": example["question"],
-            "gold_answers": repr(list(example["answers"]["text"])), "source_document": example["context"]}
+    return {
+        "qid": example["id"],
+        "dataset": "squad_v1",
+        "question": example["question"],
+        "gold_answers": repr(list(example["answers"]["text"])),
+        "source_document": example["context"],
+    }
 
 
 def hotpot_document(context: dict) -> str:
     """All ten supplied HotpotQA paragraphs, ``<title>: <sentence array>``, blank-line separated."""
-    return "\n\n".join(f"{title}: {np.array(sentences, dtype=object)}"
-                       for title, sentences in zip(context["title"], context["sentences"], strict=True))
+    return "\n\n".join(
+        f"{title}: {np.array(sentences, dtype=object)}"
+        for title, sentences in zip(context["title"], context["sentences"], strict=True)
+    )
 
 
 def hotpot_record(example: dict, config: str) -> dict:
     """HotpotQA (distractor setting) question record."""
-    return {"qid": example["id"], "dataset": "hotpot_qa", "question": example["question"],
-            "gold_answers": repr([example["answer"]]), "source_document": hotpot_document(example["context"])}
+    return {
+        "qid": example["id"],
+        "dataset": "hotpot_qa",
+        "question": example["question"],
+        "gold_answers": repr([example["answer"]]),
+        "source_document": hotpot_document(example["context"]),
+    }
 
 
 def adversarial_record(example: dict, config: str) -> dict:
     """AdversarialQA question record; the qid carries the configuration name."""
-    return {"qid": f"{config}_{example['id']}", "dataset": "adversarial_qa", "question": example["question"],
-            "gold_answers": repr(list(example["answers"]["text"])), "source_document": example["context"]}
+    return {
+        "qid": f"{config}_{example['id']}",
+        "dataset": "adversarial_qa",
+        "question": example["question"],
+        "gold_answers": repr(list(example["answers"]["text"])),
+        "source_document": example["context"],
+    }
 
 
 @dataclass(frozen=True)
@@ -56,12 +73,19 @@ class SourceDataset:
     record: Callable[[dict, str], dict]
 
 
-SQUAD = SourceDataset("squad_v1", "rajpurkar/squad", "7b6d24c440a36b6815f21b70d25016731768db1f", ("plain_text",),
-                      squad_record)
-HOTPOT = SourceDataset("hotpot_qa", "hotpotqa/hotpot_qa", "1908d6afbbead072334abe2965f91bd2709910ab",
-                       ("distractor",), hotpot_record)
-ADVERSARIAL = SourceDataset("adversarial_qa", "UCLNLP/adversarial_qa", "c2d5f738db1ad21a4126a144dfbb00cb51e0a4a9",
-                            ("dbidaf", "dbert", "droberta"), adversarial_record)
+SQUAD = SourceDataset(
+    "squad_v1", "rajpurkar/squad", "7b6d24c440a36b6815f21b70d25016731768db1f", ("plain_text",), squad_record
+)
+HOTPOT = SourceDataset(
+    "hotpot_qa", "hotpotqa/hotpot_qa", "1908d6afbbead072334abe2965f91bd2709910ab", ("distractor",), hotpot_record
+)
+ADVERSARIAL = SourceDataset(
+    "adversarial_qa",
+    "UCLNLP/adversarial_qa",
+    "c2d5f738db1ad21a4126a144dfbb00cb51e0a4a9",
+    ("dbidaf", "dbert", "droberta"),
+    adversarial_record,
+)
 SOURCES = (SQUAD, HOTPOT, ADVERSARIAL)
 
 Loader = Callable[[SourceDataset, str, str], Iterable[dict]]
@@ -71,8 +95,9 @@ def hf_loader(cache_dir: str | None = None) -> Loader:
     """Examples of (dataset, config, split) through ``datasets.load_dataset`` at the pinned Hub commit."""
     from datasets import load_dataset
 
-    return lambda source, config, split: load_dataset(source.repo, config, split=split, revision=source.revision,
-                                                      cache_dir=cache_dir)
+    return lambda source, config, split: load_dataset(
+        source.repo, config, split=split, revision=source.revision, cache_dir=cache_dir
+    )
 
 
 def source_records(loader: Loader, sources: Iterable[SourceDataset] = SOURCES) -> Iterator[dict]:
@@ -97,6 +122,10 @@ def supporting_titles(example: dict) -> list[str]:
 def hotpot_supporting_titles(loader: Loader, qids: Iterable[str]) -> dict[str, list[str]]:
     """``qid -> supporting titles`` for the HotpotQA questions among ``qids``, in corpus order."""
     wanted = set(qids)
-    return {example["id"]: supporting_titles(example)
-            for config in HOTPOT.configs for split in SPLITS for example in loader(HOTPOT, config, split)
-            if example["id"] in wanted}
+    return {
+        example["id"]: supporting_titles(example)
+        for config in HOTPOT.configs
+        for split in SPLITS
+        for example in loader(HOTPOT, config, split)
+        if example["id"] in wanted
+    }

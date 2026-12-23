@@ -33,8 +33,13 @@ def main() -> None:
     val, test = (load_split(args.frame, split, columns) for split in ("val", "test"))
     rows = supervision_diagnostics(registry_from_args(args), val, test)
     payload = {"rows": rows, "tau_rules": tau_rules(), "n_val": len(val), "n_test": len(test)}
-    write_result(args.out_dir, "supervision_diagnostics", payload, "Supervision and trigger diagnostics",
-                 metric_table(rows, COLUMNS))
+    write_result(
+        args.out_dir,
+        "supervision_diagnostics",
+        payload,
+        "Supervision and trigger diagnostics",
+        metric_table(rows, COLUMNS),
+    )
 
 
 if __name__ == "__main__":

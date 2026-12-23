@@ -26,8 +26,17 @@ from benerag.text import exact_match, majority_answer, parse_gold_answers, token
 JOBS = ("llm", "conf", "rag")
 RAW_SAMPLES = 5
 QUESTION_COLUMNS = ["qid", "dataset", "question", "gold_answers"]
-MERGED_OUTPUT_COLUMNS = [*QUESTION_COLUMNS, "llm_answers", "llm_final_answer", "llm_f1", "llm_em",
-                         "self_confidence_score", "rag_answer", "rag_f1", "rag_em"]
+MERGED_OUTPUT_COLUMNS = [
+    *QUESTION_COLUMNS,
+    "llm_answers",
+    "llm_final_answer",
+    "llm_f1",
+    "llm_em",
+    "self_confidence_score",
+    "rag_answer",
+    "rag_f1",
+    "rag_em",
+]
 
 
 def raw_files(raw_dir: str | Path, job: str) -> list[Path]:
@@ -76,8 +85,9 @@ def load_raw_branches(raw_dir: str | Path, qids: set[str]) -> dict[str, dict[str
     return {job: load_job(raw_files(raw_dir, job), job, qids) for job in JOBS}
 
 
-def check_generation_settings(raw_dir: str | Path, expected: Mapping[str, Mapping[str, object]],
-                              eos_tokens: list[str], model: str, revision: str) -> list[str]:
+def check_generation_settings(
+    raw_dir: str | Path, expected: Mapping[str, Mapping[str, object]], eos_tokens: list[str], model: str, revision: str
+) -> list[str]:
     """Problems found in the per-shard ``generation_settings_<job>_<shard>.json`` files (empty list = consistent)."""
     problems = []
     for job, decoding in expected.items():
@@ -88,22 +98,28 @@ def check_generation_settings(raw_dir: str | Path, expected: Mapping[str, Mappin
                 continue
             settings = read_json(path)
             kwargs = settings.get("generate_kwargs", {})
-            problems += [f"{path.name}: {k}={kwargs.get(k)!r}, expected {v!r}"
-                         for k, v in decoding.items() if kwargs.get(k) != v]
-            problems += [f"{path.name}: {field} differs" for field, value in
-                         (("eos_tokens", eos_tokens), ("model", model), ("revision", revision), ("job", job))
-                         if settings.get(field) != value]
+            problems += [
+                f"{path.name}: {k}={kwargs.get(k)!r}, expected {v!r}" for k, v in decoding.items() if kwargs.get(k) != v
+            ]
+            problems += [
+                f"{path.name}: {field} differs"
+                for field, value in (("eos_tokens", eos_tokens), ("model", model), ("revision", revision), ("job", job))
+                if settings.get(field) != value
+            ]
     return problems
 
 
 def _scores(answers: list[str], golds: list[list]) -> tuple[list[float], list[int]]:
     """Token F1 and EM of each answer against its reference aliases (Appendix A.2)."""
-    return ([token_f1(a, g) for a, g in zip(answers, golds, strict=True)],
-            [exact_match(a, g) for a, g in zip(answers, golds, strict=True)])
+    return (
+        [token_f1(a, g) for a, g in zip(answers, golds, strict=True)],
+        [exact_match(a, g) for a, g in zip(answers, golds, strict=True)],
+    )
 
 
-def merge_branch_outputs(questions: pd.DataFrame, raw: Mapping[str, Mapping[str, dict]],
-                         k: int = K_SAMPLES) -> pd.DataFrame:
+def merge_branch_outputs(
+    questions: pd.DataFrame, raw: Mapping[str, Mapping[str, dict]], k: int = K_SAMPLES
+) -> pd.DataFrame:
     """Merged branch-output table (``MERGED_OUTPUT_COLUMNS``) for the rows of ``questions``, in their order.
 
     ``questions`` holds ``QUESTION_COLUMNS`` of the canonical-split questions in corpus order.

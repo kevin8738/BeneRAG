@@ -35,8 +35,13 @@ class DecisionRule:
     threshold: float | None = None
     candidates: Callable[[np.ndarray], np.ndarray] | None = None
 
-    def select(self, val_scores: ArrayLike | None = None, llm_f1: ArrayLike | None = None,
-               rag_f1: ArrayLike | None = None, alpha: float = UTILITY_ALPHA) -> float:
+    def select(
+        self,
+        val_scores: ArrayLike | None = None,
+        llm_f1: ArrayLike | None = None,
+        rag_f1: ArrayLike | None = None,
+        alpha: float = UTILITY_ALPHA,
+    ) -> float:
         """The fixed threshold, or the validation U_call maximizer over the rule's candidates."""
         if self.threshold is not None:
             return self.threshold

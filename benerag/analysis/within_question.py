@@ -43,8 +43,9 @@ def observation_rows(records: Sequence[Mapping], questions: Mapping[str, str], b
         raise ValueError(f"every question needs exactly {REPEATS} repetitions")
     rows["source"] = np.where(rows["block"] < 0, "original", "extension")
     rows["question"] = rows["qid"].map(questions)
-    rows["text"] = [serialize_observation(q, s, c) for q, s, c in zip(rows["question"], rows["samples"], rows["conf"],
-                                                                       strict=True)]
+    rows["text"] = [
+        serialize_observation(q, s, c) for q, s, c in zip(rows["question"], rows["samples"], rows["conf"], strict=True)
+    ]
     rows["q_text"] = [f"Question: {q}" for q in rows["question"]]
     rows["norm_final"] = rows["final"].map(normalize_answer)
     rows["samples_json"] = [json.dumps(s, ensure_ascii=False) for s in rows["samples"]]
@@ -105,9 +106,12 @@ def question_only_matched(mat: RepeatMatrices, normal: np.ndarray, rr: float) ->
     use = np.repeat((qb > np.quantile(qb, 1 - rr))[:, None], REPEATS, axis=1)
     served = mat.served(use)
     d_normal = (normal - served).mean(axis=1)
-    return {"F1": round(float(served.mean()), 4), "RR": round(float(use.mean()), 4),
-            "diff_normal_minus_QB": round(float(d_normal.mean()), 4),
-            "diff_normal_minus_QB_ci95": per_draw_ci(d_normal, TABLE12_BOOT, np.random.default_rng(SEED))}
+    return {
+        "F1": round(float(served.mean()), 4),
+        "RR": round(float(use.mean()), 4),
+        "diff_normal_minus_QB": round(float(d_normal.mean()), 4),
+        "diff_normal_minus_QB_ci95": per_draw_ci(d_normal, TABLE12_BOOT, np.random.default_rng(SEED)),
+    }
 
 
 def exchange_row(mat: RepeatMatrices, tau: float, name: str = "BeneRAG") -> dict:
@@ -117,23 +121,31 @@ def exchange_row(mat: RepeatMatrices, tau: float, name: str = "BeneRAG") -> dict
     rr = float(use.mean())
     d = (normal - exchanged).mean(axis=1)
     changed = use.min(axis=1) != use.max(axis=1)
-    return {"tau": tau, "decision_changed_q": round(share_changed(use.tolist()), 4),
-            "swap_analytic_vs_empirical_max_abs_diff": round(permutation_check(mat, use), 4),
-            "normal": {"F1": round(float(normal.mean()), 4), "RR": round(rr, 4)},
-            "within_question_swap": {"F1": round(float(exchanged.mean()), 4)},
-            "diff_normal_minus_swap": round(float(d.mean()), 4),
-            "diff_ci95": per_draw_ci(d, TABLE12_BOOT, np.random.default_rng(SEED)),
-            "n_decision_changed_questions": int(changed.sum()),
-            "F1_normal_on_changed_q": round(float(normal[changed].mean()), 4) if changed.any() else None,
-            "F1_swap_on_changed_q": round(float(exchanged[changed].mean()), 4) if changed.any() else None,
-            "Q-B_question_only_RR_matched": question_only_matched(mat, normal, rr)}
+    return {
+        "tau": tau,
+        "decision_changed_q": round(share_changed(use.tolist()), 4),
+        "swap_analytic_vs_empirical_max_abs_diff": round(permutation_check(mat, use), 4),
+        "normal": {"F1": round(float(normal.mean()), 4), "RR": round(rr, 4)},
+        "within_question_swap": {"F1": round(float(exchanged.mean()), 4)},
+        "diff_normal_minus_swap": round(float(d.mean()), 4),
+        "diff_ci95": per_draw_ci(d, TABLE12_BOOT, np.random.default_rng(SEED)),
+        "n_decision_changed_questions": int(changed.sum()),
+        "F1_normal_on_changed_q": round(float(normal[changed].mean()), 4) if changed.any() else None,
+        "F1_swap_on_changed_q": round(float(exchanged[changed].mean()), 4) if changed.any() else None,
+        "Q-B_question_only_RR_matched": question_only_matched(mat, normal, rr),
+    }
 
 
 def decision_exchange_table(rows: pd.DataFrame, score_columns: Mapping[str, str], tau: float) -> dict:
     """Table 12 on the original questions: answer and label change rates and BeneRAG's exchange comparison."""
     mat = RepeatMatrices(rows[rows["source"].eq("original")], score_columns)
-    return {"n_questions": mat.n, "repeats": REPEATS, "answer_changed_q": round(share_changed(mat.answers.tolist()), 4),
-            "benefit_label_changed_q": round(share_changed(mat.benefit.tolist()), 4), "BeneRAG": exchange_row(mat, tau)}
+    return {
+        "n_questions": mat.n,
+        "repeats": REPEATS,
+        "answer_changed_q": round(share_changed(mat.answers.tolist()), 4),
+        "benefit_label_changed_q": round(share_changed(mat.benefit.tolist()), 4),
+        "BeneRAG": exchange_row(mat, tau),
+    }
 
 
 def concordance(score: np.ndarray, benefit: np.ndarray) -> float:
@@ -142,8 +154,9 @@ def concordance(score: np.ndarray, benefit: np.ndarray) -> float:
     return float((d > 0).sum() + 0.5 * (d == 0).sum())
 
 
-def within_auroc(mat: RepeatMatrices, rows: Sequence[str] = AUROC_ROWS,
-                 contrasts: Sequence[tuple[str, str]] = CONTRASTS) -> dict:
+def within_auroc(
+    mat: RepeatMatrices, rows: Sequence[str] = AUROC_ROWS, contrasts: Sequence[tuple[str, str]] = CONTRASTS
+) -> dict:
     """Pooled within-question AUROC of the listed scores and the listed differences, with question-cluster bootstrap
     CIs, over the label-varying questions; contrasts whose scores are missing are skipped."""
     idx = np.where(mat.benefit.min(axis=1) != mat.benefit.max(axis=1))[0]
@@ -156,29 +169,47 @@ def within_auroc(mat: RepeatMatrices, rows: Sequence[str] = AUROC_ROWS,
     weights = per_draw_bootstrap_counts(len(idx), CLUSTER_BOOT, np.random.default_rng(SEED))
     point = {k: float(c.sum() / pairs.sum()) for k, c in concordant.items()}
     boots = {k: (weights @ c) / (weights @ pairs) for k, c in concordant.items()}
-    return {"n_pairs": int(pairs.sum()),
-            "auroc": {k: {"pooled_AUROC": point[k], "pooled_ci95": np.percentile(boots[k], [2.5, 97.5]).tolist()}
-                      for k in rows if k in point},
-            "contrasts": {f"{a} - {b}": {"pooled_diff": float(point[a] - point[b]),
-                                         "pooled_ci95": np.percentile(boots[a] - boots[b], [2.5, 97.5]).tolist()}
-                          for a, b in contrasts}}
+    return {
+        "n_pairs": int(pairs.sum()),
+        "auroc": {
+            k: {"pooled_AUROC": point[k], "pooled_ci95": np.percentile(boots[k], [2.5, 97.5]).tolist()}
+            for k in rows
+            if k in point
+        },
+        "contrasts": {
+            f"{a} - {b}": {
+                "pooled_diff": float(point[a] - point[b]),
+                "pooled_ci95": np.percentile(boots[a] - boots[b], [2.5, 97.5]).tolist(),
+            }
+            for a, b in contrasts
+        },
+    }
 
 
 def exchange_summary(mat: RepeatMatrices, tau: float, name: str = "BeneRAG") -> dict:
     """Original minus exchanged F1 of the router on all questions of the subset, with a question-bootstrap CI."""
     use = mat.scores[name] > tau
     d = (mat.served(use) - mat.exchanged(use)).mean(1)
-    draws = np.concatenate([d[idx].mean(1) for idx in bootstrap_index_blocks(mat.n, CLUSTER_BOOT, SEED, EXCHANGE_CHUNK)])
+    draws = np.concatenate(
+        [d[idx].mean(1) for idx in bootstrap_index_blocks(mat.n, CLUSTER_BOOT, SEED, EXCHANGE_CHUNK)]
+    )
     return {"diff": float(d.mean()), "ci95": np.percentile(draws, [2.5, 97.5]).tolist()}
 
 
-def subset_summary(rows: pd.DataFrame, score_columns: Mapping[str, str], auroc_rows: Sequence[str] = AUROC_ROWS,
-                   contrasts: Sequence[tuple[str, str]] = CONTRASTS) -> tuple[RepeatMatrices, dict]:
+def subset_summary(
+    rows: pd.DataFrame,
+    score_columns: Mapping[str, str],
+    auroc_rows: Sequence[str] = AUROC_ROWS,
+    contrasts: Sequence[tuple[str, str]] = CONTRASTS,
+) -> tuple[RepeatMatrices, dict]:
     """Questions, label-varying questions and within-question AUROC of one subset."""
     mat = RepeatMatrices(rows, score_columns)
     varying = mat.benefit.min(axis=1) != mat.benefit.max(axis=1)
-    return mat, {"n_questions": mat.n, "n_label_varying": int(varying.sum()),
-                 **within_auroc(mat, auroc_rows, contrasts)}
+    return mat, {
+        "n_questions": mat.n,
+        "n_label_varying": int(varying.sum()),
+        **within_auroc(mat, auroc_rows, contrasts),
+    }
 
 
 def repeated_observation_tables(rows: pd.DataFrame, score_columns: Mapping[str, str], tau: float) -> dict:
@@ -187,6 +218,8 @@ def repeated_observation_tables(rows: pd.DataFrame, score_columns: Mapping[str, 
     mat, every = subset_summary(rows, score_columns)
     every["decision_exchange"] = exchange_summary(mat, tau)
     extension = rows[rows["source"].eq("extension")]
-    table_f1 = {"all": every,
-                "extension": subset_summary(extension, score_columns, (), CONTRASTS[:1])[1] if len(extension) else None}
+    table_f1 = {
+        "all": every,
+        "extension": subset_summary(extension, score_columns, (), CONTRASTS[:1])[1] if len(extension) else None,
+    }
     return {"table12": decision_exchange_table(rows, score_columns, tau), "tableF1": table_f1}

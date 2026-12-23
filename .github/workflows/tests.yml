@@ -20,5 +20,7 @@ jobs:
           pip install -e ".[data,retrieval,api,figures,dev]"
       - name: Lint
         run: ruff check .
+      - name: Check formatting
+        run: ruff format --check .
       - name: Unit tests (CPU, no network)
         run: pytest -q

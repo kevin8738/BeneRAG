@@ -47,8 +47,12 @@ def main() -> None:
     parser.add_argument("--inputs", default=None, help="inputs parquet (default protocols/<name>/inputs.parquet)")
     parser.add_argument("--parts-dir", default=None)
     parser.add_argument("--device", default="cuda:0")
-    parser.add_argument("--batch-size", type=int, default=None,
-                        help="default: the protocol's reference batch size (the batch size of the paper's answers)")
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=None,
+        help="default: the protocol's reference batch size (the batch size of the paper's answers)",
+    )
     parser.add_argument("--worker", default="local", help="tag in the part file names")
     parser.add_argument("--chunks", default=None, help="START:END chunk range")
     parser.add_argument("--dry-prompts", type=int, default=0, help="print the first N prompts and exit (no GPU)")
@@ -66,8 +70,9 @@ def main() -> None:
     batch_size = args.batch_size or protocol.reference_batch_size
     out_dir = Path(args.parts_dir) if args.parts_dir else protocol_parts_dir(protocol.name)
     model = load_model(args.device)
-    generate_protocol(inputs, out_dir, tokenizer, model, batch_size, args.worker,
-                      chunk_range(args.chunks, n_chunks(len(inputs))))
+    generate_protocol(
+        inputs, out_dir, tokenizer, model, batch_size, args.worker, chunk_range(args.chunks, n_chunks(len(inputs)))
+    )
 
 
 if __name__ == "__main__":

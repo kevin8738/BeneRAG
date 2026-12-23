@@ -23,8 +23,13 @@ def test_chunk_document_keeps_paragraph_alignment():
 
 def test_variant_specs_change_one_parameter():
     base = PoolContextSpec()
-    assert (base.chunking.window, base.chunking.stride, base.distractor_ratio, base.top_k, base.max_chars) == \
-        (420, 280, 5, 3, 700)
+    assert (base.chunking.window, base.chunking.stride, base.distractor_ratio, base.top_k, base.max_chars) == (
+        420,
+        280,
+        5,
+        3,
+        700,
+    )
     assert POOL_CONTEXT_SPECS["hotpot_canonical"] == PoolContextSpec(dataset="hotpot_qa")
     assert POOL_CONTEXT_SPECS["ratio_1to2"].distractor_ratio == 2
     assert POOL_CONTEXT_SPECS["retrieval_sensitivity_w560"].chunking == ChunkingSpec(window=560, stride=380)
@@ -50,8 +55,10 @@ def toy_corpus():
         "q2": "Berlin is the capital of Germany.\n\nIt lies on the Spree.",
         "q3": "Rome is the capital of Italy.\n\nIt lies on the Tiber.",
     }
-    rows = [{"qid": q, "dataset": "toy", "question": f"what is the capital {i}", "source_document": d}
-            for i, (q, d) in enumerate(docs.items())]
+    rows = [
+        {"qid": q, "dataset": "toy", "question": f"what is the capital {i}", "source_document": d}
+        for i, (q, d) in enumerate(docs.items())
+    ]
     return pd.DataFrame(rows)
 
 

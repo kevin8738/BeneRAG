@@ -64,9 +64,15 @@ class CallSettings:
 
     def generate_kwargs(self, pad_id: int, eos_ids: list[int]) -> dict:
         """Keyword arguments of ``model.generate`` for this call."""
-        kwargs = {"do_sample": self.sample, "num_return_sequences": self.count, "max_new_tokens": self.max_new_tokens,
-                  "pad_token_id": pad_id, "eos_token_id": list(eos_ids), "repetition_penalty": REPETITION_PENALTY,
-                  "use_cache": True}
+        kwargs = {
+            "do_sample": self.sample,
+            "num_return_sequences": self.count,
+            "max_new_tokens": self.max_new_tokens,
+            "pad_token_id": pad_id,
+            "eos_token_id": list(eos_ids),
+            "repetition_penalty": REPETITION_PENALTY,
+            "use_cache": True,
+        }
         if self.sample:
             kwargs.update(temperature=self.temperature, top_p=TOP_P, top_k=TOP_K)
         if self.hidden_states:
@@ -82,10 +88,10 @@ CALLS: dict[str, CallSettings] = {
     "k1_sample_seq": CallSettings(sample=True, max_new_tokens=ANSWER_MAX_NEW),
     "rag_greedy": CallSettings(sample=False, max_new_tokens=ANSWER_MAX_NEW),
     "confidence_greedy": CallSettings(sample=False, max_new_tokens=CONFIDENCE_MAX_NEW),
-    "seakr_probe": CallSettings(sample=True, max_new_tokens=ANSWER_MAX_NEW, count=seakr.K_SAMPLES,
-                                hidden_states=True),
-    "rowen_paraphrase": CallSettings(sample=True, max_new_tokens=rowen.MAX_NEW_TOKENS["paraphrase"],
-                                     temperature=rowen.PARAPHRASE_TEMPERATURE),
+    "seakr_probe": CallSettings(sample=True, max_new_tokens=ANSWER_MAX_NEW, count=seakr.K_SAMPLES, hidden_states=True),
+    "rowen_paraphrase": CallSettings(
+        sample=True, max_new_tokens=rowen.MAX_NEW_TOKENS["paraphrase"], temperature=rowen.PARAPHRASE_TEMPERATURE
+    ),
     "rowen_translate": CallSettings(sample=False, max_new_tokens=rowen.MAX_NEW_TOKENS["translate"]),
     "rowen_answer": CallSettings(sample=False, max_new_tokens=rowen.MAX_NEW_TOKENS["answer"]),
     "rowen_judge": CallSettings(sample=False, max_new_tokens=rowen.MAX_NEW_TOKENS["judge"]),

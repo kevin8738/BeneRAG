@@ -41,9 +41,11 @@ def main() -> None:
     use, tau = frozen_decisions(registry_from_args(args), val, test)
     gold = read_branch_outputs(args.merged, test["qid"], ("qid", "gold_answers"))["gold_answers"]
     result = greedy_substitution(test, list(gold), greedy, use)
-    lines = [f"Label change rate {result['label_change_rate']}, Pearson r {result['pearson_benefit']}; F1 BeneRAG "
-             f"{result['f1_benerag']} (tau {tau}), Always RAG {result['f1_always_rag']}, Always LLM "
-             f"{result['f1_always_llm']}."]
+    lines = [
+        f"Label change rate {result['label_change_rate']}, Pearson r {result['pearson_benefit']}; F1 BeneRAG "
+        f"{result['f1_benerag']} (tau {tau}), Always RAG {result['f1_always_rag']}, Always LLM "
+        f"{result['f1_always_llm']}."
+    ]
     write_result(args.out_dir, "greedy_substitution", {"tau": tau, **result}, "Greedy-answer substitution", lines)
 
 

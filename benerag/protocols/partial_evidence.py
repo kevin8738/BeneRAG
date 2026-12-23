@@ -42,8 +42,9 @@ class RemovedParagraph:
     titles: tuple[str, ...]
 
 
-def removed_paragraph(edited: EditedDocument, titles: Sequence[str], own_chunks: list[str],
-                      chunking: ChunkingSpec) -> RemovedParagraph:
+def removed_paragraph(
+    edited: EditedDocument, titles: Sequence[str], own_chunks: list[str], chunking: ChunkingSpec
+) -> RemovedParagraph:
     """Chunks of the removed paragraph that do not survive in the edited document, and its title(s)."""
     if edited.dropped is None:
         return RemovedParagraph(frozenset(), ())
@@ -57,8 +58,9 @@ def removed_paragraph(edited: EditedDocument, titles: Sequence[str], own_chunks:
     return RemovedParagraph(frozenset(chunks), removed_titles)
 
 
-def removed_visibility(assembly: ContextAssembly, pool: DistractorPool, removed: RemovedParagraph,
-                       own_owner: int) -> dict[str, int]:
+def removed_visibility(
+    assembly: ContextAssembly, pool: DistractorPool, removed: RemovedParagraph, own_owner: int
+) -> dict[str, int]:
     """Visible context chunks that come from the removed paragraph, by owner, and same-title chunks of others."""
     counts = {"removed_own_visible": 0, "removed_other_visible": 0, "same_title_other_visible": 0}
     for j, visible in zip(assembly.top, assembly.visible(), strict=True):
@@ -70,12 +72,14 @@ def removed_visibility(assembly: ContextAssembly, pool: DistractorPool, removed:
         counts["removed_own_visible"] += int(is_removed and own_doc and visible)
         counts["removed_other_visible"] += int(is_removed and not own_doc and visible)
         counts["same_title_other_visible"] += int(
-            not own_doc and visible and any(pool.paragraphs[source].startswith(t + ":") for t in removed.titles))
+            not own_doc and visible and any(pool.paragraphs[source].startswith(t + ":") for t in removed.titles)
+        )
     return counts
 
 
-def replay_question(pool: DistractorPool, row: object, titles: Sequence[str], rng: np.random.Generator,
-                    spec: PoolContextSpec) -> dict[str, object]:
+def replay_question(
+    pool: DistractorPool, row: object, titles: Sequence[str], rng: np.random.Generator, spec: PoolContextSpec
+) -> dict[str, object]:
     """Contexts of one question under every exclusion rule and the provenance flags of the as-run context."""
     edited = drop_supporting_paragraph(row.source_document, titles, rng)
     own = document_chunks(edited.edited, spec.chunking)
@@ -88,16 +92,23 @@ def replay_question(pool: DistractorPool, row: object, titles: Sequence[str], rn
         assemblies[name] = spec_context(pool, own, row.question, spec, excluded, filtered, pool_scores=scores)
         contexts[name] = assemblies[name].context
     removed = removed_paragraph(edited, titles, own, spec.chunking)
-    record = {"qid": row.qid, "dropped": int(edited.dropped is not None), "removed_title": "|".join(removed.titles),
-              "context": contexts["as_run"]}
+    record = {
+        "qid": row.qid,
+        "dropped": int(edited.dropped is not None),
+        "removed_title": "|".join(removed.titles),
+        "context": contexts["as_run"],
+    }
     record.update(removed_visibility(assemblies["as_run"], pool, removed, pool.doc_index[edited.original]))
     record.update({f"changed_{name}": int(contexts[name] != contexts["as_run"]) for name in FIX_RULES})
     return record
 
 
-def replay_partial_evidence(questions: pd.DataFrame, corpus: pd.DataFrame,
-                            supporting_titles: Mapping[str, Sequence[str]],
-                            progress: Callable[[int], None] | None = None) -> pd.DataFrame:
+def replay_partial_evidence(
+    questions: pd.DataFrame,
+    corpus: pd.DataFrame,
+    supporting_titles: Mapping[str, Sequence[str]],
+    progress: Callable[[int], None] | None = None,
+) -> pd.DataFrame:
     """One row per HotpotQA test question (sorted qid order, the builder's paragraph-drop order)."""
     spec = POOL_CONTEXT_SPECS["partial_evidence"]
     rows = questions[questions["dataset"] == spec.dataset].sort_values("qid").reset_index(drop=True)
@@ -118,16 +129,21 @@ def replay_summary(replay: pd.DataFrame, stored_contexts: Mapping[str, str]) -> 
     other = replay["removed_other_visible"] > 0
     return {
         "n": int(len(replay)),
-        "removed_paragraph_in_final_context": {"any": int((own | other).sum()), "own_document": int(own.sum()),
-                                               "other_document": int(other.sum())},
+        "removed_paragraph_in_final_context": {
+            "any": int((own | other).sum()),
+            "own_document": int(own.sum()),
+            "other_document": int(other.sum()),
+        },
         "changed_contexts": {name: int(replay[f"changed_{name}"].sum()) for name in FIX_RULES},
-        "as_run_equals_stored": int(sum(c == stored_contexts.get(q)
-                                        for q, c in zip(replay["qid"], replay["context"], strict=True))),
+        "as_run_equals_stored": int(
+            sum(c == stored_contexts.get(q) for q, c in zip(replay["qid"], replay["context"], strict=True))
+        ),
     }
 
 
-def title_colon_containment(contexts: Mapping[str, str], supporting_titles: Mapping[str, Sequence[str]]
-                            ) -> dict[str, object]:
+def title_colon_containment(
+    contexts: Mapping[str, str], supporting_titles: Mapping[str, Sequence[str]]
+) -> dict[str, object]:
     """Title-plus-colon diagnostic of Appendix H.4: contexts containing '<title>:' for both / none of two titles."""
     both_qids, none_n = [], 0
     for qid, context in contexts.items():
@@ -136,8 +152,14 @@ def title_colon_containment(contexts: Mapping[str, str], supporting_titles: Mapp
             both_qids.append(qid)
         none_n += int(not any(hits))
     n = len(contexts)
-    return {"n": n, "both_n": len(both_qids), "none_n": none_n, "both_pct": round(100 * len(both_qids) / n, 1),
-            "none_pct": round(100 * none_n / n, 1), "both_qids": both_qids}
+    return {
+        "n": n,
+        "both_n": len(both_qids),
+        "none_n": none_n,
+        "both_pct": round(100 * len(both_qids) / n, 1),
+        "none_pct": round(100 * none_n / n, 1),
+        "both_qids": both_qids,
+    }
 
 
 ATTRIBUTION_RULES: tuple[tuple[str, Callable[[Mapping[str, object]], bool]], ...] = (
@@ -152,13 +174,16 @@ def attribute_both(replay: pd.DataFrame, both_qids: Sequence[str]) -> dict[str, 
     """Mechanism behind each partial-evidence context that still names both supporting titles (Appendix H.4): the
     first matching rule of ``ATTRIBUTION_RULES``, else a string-only match."""
     by_qid = replay.set_index("qid")
-    primary = pd.Series([next((name for name, rule in ATTRIBUTION_RULES if rule(by_qid.loc[qid])), "string_only")
-                         for qid in both_qids], dtype=object)
+    primary = pd.Series(
+        [next((name for name, rule in ATTRIBUTION_RULES if rule(by_qid.loc[qid])), "string_only") for qid in both_qids],
+        dtype=object,
+    )
     return {"n_both": len(primary), "primary_counts": {k: int(v) for k, v in primary.value_counts().items()}}
 
 
-def worst_case_gap_bounds(decisions: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray,
-                          changed: np.ndarray) -> dict[str, object]:
+def worst_case_gap_bounds(
+    decisions: np.ndarray, llm_f1: np.ndarray, rag_f1: np.ndarray, changed: np.ndarray
+) -> dict[str, object]:
     """Analytical worst-case F1-gap bounds of Appendix H.4: range of mean(served - RAG) when changed contexts may
     have any retrieval F1 in [0, 1].
 
@@ -171,6 +196,11 @@ def worst_case_gap_bounds(decisions: np.ndarray, llm_f1: np.ndarray, rag_f1: np.
     keep, skip = ~changed, ~use
     gap_keep = float((llm - rag)[keep & skip].sum())
     changed_skipped = changed & skip
-    return {"n": n, "n_changed": int(changed.sum()),
-            "gap_interval": [(gap_keep + float((llm[changed_skipped] - 1.0).sum())) / n,
-                             (gap_keep + float(llm[changed_skipped].sum())) / n]}
+    return {
+        "n": n,
+        "n_changed": int(changed.sum()),
+        "gap_interval": [
+            (gap_keep + float((llm[changed_skipped] - 1.0).sum())) / n,
+            (gap_keep + float(llm[changed_skipped].sum())) / n,
+        ],
+    }

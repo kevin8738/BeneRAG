@@ -35,8 +35,7 @@ def base_questions(test: pd.DataFrame, n: int = BASE_SIZE, seed: int = BASE_SEED
     one ``default_rng(seed)`` stream serves all draws (datasets in sorted order).
     """
     rng = np.random.default_rng(seed)
-    parts = [g.iloc[rng.permutation(len(g))[:int(round(n * len(g) / len(test)))]]
-             for _, g in test.groupby("dataset")]
+    parts = [g.iloc[rng.permutation(len(g))[: int(round(n * len(g) / len(test)))]] for _, g in test.groupby("dataset")]
     sample = pd.concat(parts)
     return sample.iloc[rng.permutation(len(sample))]["qid"].astype(str).tolist()[:n]
 
@@ -47,11 +46,13 @@ def extension_order(test_qids: Sequence[str], base: Sequence[str], seed: int = E
     return [rest[i] for i in np.random.default_rng(seed).permutation(len(rest))]
 
 
-def block_plan(base: Sequence[str], extension: Sequence[str],
-               block_size: int = BLOCK_SIZE) -> list[tuple[int, list[str]]]:
+def block_plan(
+    base: Sequence[str], extension: Sequence[str], block_size: int = BLOCK_SIZE
+) -> list[tuple[int, list[str]]]:
     """[(block, qids)]: block -1 is the base set, then extension blocks in order."""
     return [(BASE_BLOCK, list(base))] + [
-        (b, list(extension[i:i + block_size])) for b, i in enumerate(range(0, len(extension), block_size))]
+        (b, list(extension[i : i + block_size])) for b, i in enumerate(range(0, len(extension), block_size))
+    ]
 
 
 def pass_seed(block: int, rep: int) -> int:
@@ -59,8 +60,13 @@ def pass_seed(block: int, rep: int) -> int:
     return 1000 + rep if block < 0 else 20000 + 100 * block + rep
 
 
-def label_varying(records: Sequence[Mapping], qids: Sequence[str], rag_f1: Mapping[str, float],
-                  reps: int = REPETITIONS, eps: float = BENEFIT_EPS) -> int:
+def label_varying(
+    records: Sequence[Mapping],
+    qids: Sequence[str],
+    rag_f1: Mapping[str, float],
+    reps: int = REPETITIONS,
+    eps: float = BENEFIT_EPS,
+) -> int:
     """Questions whose benefit label z_ben = 1[rag_f1 - llm_f1 > eps] (Eq. (3)) is not constant over the repetitions."""
     by_qid: dict[str, dict[int, float]] = {}
     wanted = set(qids)

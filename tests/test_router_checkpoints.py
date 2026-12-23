@@ -41,16 +41,20 @@ def tiny_router(monkeypatch):
 OBS = Observation("Q?", ["first", "second", "third"], 0.7)
 
 
-@pytest.mark.parametrize(("estimator", "override", "expected"), [
-    ("benerag", None, "full"),
-    ("benerag", "qs", "qs"),
-    ("benerag", "samples", "samples"),
-    ("qb", None, "question"),
-    ("qb", "full", "full"),
-])
+@pytest.mark.parametrize(
+    ("estimator", "override", "expected"),
+    [
+        ("benerag", None, "full"),
+        ("benerag", "qs", "qs"),
+        ("benerag", "samples", "samples"),
+        ("qb", None, "question"),
+        ("qb", "full", "full"),
+    ],
+)
 def test_checkpoint_round_trip(tmp_path, tiny_router, estimator, override, expected):
-    frame = pd.DataFrame({"qid": ["a", "b", "c"], "split": ["train", "val", "test"],
-                          "llm_f1": 0.2, "rag_f1": 0.7, "text": OBS.text()})
+    frame = pd.DataFrame(
+        {"qid": ["a", "b", "c"], "split": ["train", "val", "test"], "llm_f1": 0.2, "rag_f1": 0.7, "text": OBS.text()}
+    )
     path = tmp_path / "router.pt"
     result = train.train_router(frame, train.ESTIMATORS[estimator], text_variant=override, checkpoint_path=path)
     assert score.load_checkpoint(path)["text_variant"] == expected
@@ -59,13 +63,16 @@ def test_checkpoint_round_trip(tmp_path, tiny_router, estimator, override, expec
     assert set(tiny_router) == {restrict_text(OBS.text(), expected)}
 
 
-@pytest.mark.parametrize(("name", "override", "expected"), [
-    ("qb_s42", None, "question"),
-    ("qc_s42", None, "question"),
-    ("benerag_s42", None, "full"),
-    ("renamed", "question", "question"),
-    ("qb_s42", "full", "full"),
-])
+@pytest.mark.parametrize(
+    ("name", "override", "expected"),
+    [
+        ("qb_s42", None, "question"),
+        ("qc_s42", None, "question"),
+        ("benerag_s42", None, "full"),
+        ("renamed", "question", "question"),
+        ("qb_s42", "full", "full"),
+    ],
+)
 def test_rescore_legacy_checkpoint(tmp_path, monkeypatch, tiny_router, name, override, expected):
     path = tmp_path / f"{name}.pt"
     torch.save({"state_dict": TinyRouter("tiny").state_dict(), "encoder": "tiny", "max_len": 256}, path)
@@ -92,8 +99,9 @@ def test_train_cli_protects_existing_checkpoint(tmp_path, monkeypatch):
 
 def test_reduced_input_cannot_silently_drop_required_fields(tmp_path, tiny_router):
     path = tmp_path / "router.pt"
-    torch.save({"state_dict": TinyRouter("tiny").state_dict(), "encoder": "tiny",
-                "max_len": 256, "text_variant": "qs"}, path)
+    torch.save(
+        {"state_dict": TinyRouter("tiny").state_dict(), "encoder": "tiny", "max_len": 256, "text_variant": "qs"}, path
+    )
     with pytest.raises(ValueError, match="Sample"):
         score.score_checkpoint(path, ["Question: no samples"])
     assert not tiny_router

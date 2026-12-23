@@ -48,15 +48,47 @@ def main() -> None:
     for name in TARGETS:
         frame = read_table(Path(args.frames_dir) / f"{name}_test.parquet").set_index("qid").reindex(qids)
         scores = read_score_column(Path(args.scores_dir) / f"{name}_test.csv", "benerag", qids)
-        results[name] = calibration_study(scores, question_only, frame["llm_f1"].to_numpy(float),
-                                          frame["rag_f1"].to_numpy(float), tau)
-    rows = [[LABELS[n], num(r["F1@RR50_Q"]), num(r["F1@RR50_F"]), signed(r["F1@RR50_F"] - r["F1@RR50_Q"]),
-             signed(r["fix_dF1_mean"]), signed(r["fix_dU_mean"]), num(r["f1_mean"]), num(r["rr_mean"], 3),
-             signed(r["dF1_mean"]), signed(r["dU_mean"]), signed(r["recalibration_change_dF1"]),
-             signed(r["recalibration_change_dU"])] for n, r in results.items()]
-    lines = ["# Target observations and threshold recalibration (Table 18)", "",
-             *table(["Target", "Q-B F1@50%", "BeneRAG F1@50%", "BeneRAG - Q-B", "frozen dF1", "frozen dU",
-                     "recal F1", "recal RR", "recal dF1", "recal dU", "recal - frozen dF1", "recal - frozen dU"], rows)]
+        results[name] = calibration_study(
+            scores, question_only, frame["llm_f1"].to_numpy(float), frame["rag_f1"].to_numpy(float), tau
+        )
+    rows = [
+        [
+            LABELS[n],
+            num(r["F1@RR50_Q"]),
+            num(r["F1@RR50_F"]),
+            signed(r["F1@RR50_F"] - r["F1@RR50_Q"]),
+            signed(r["fix_dF1_mean"]),
+            signed(r["fix_dU_mean"]),
+            num(r["f1_mean"]),
+            num(r["rr_mean"], 3),
+            signed(r["dF1_mean"]),
+            signed(r["dU_mean"]),
+            signed(r["recalibration_change_dF1"]),
+            signed(r["recalibration_change_dU"]),
+        ]
+        for n, r in results.items()
+    ]
+    lines = [
+        "# Target observations and threshold recalibration (Table 18)",
+        "",
+        *table(
+            [
+                "Target",
+                "Q-B F1@50%",
+                "BeneRAG F1@50%",
+                "BeneRAG - Q-B",
+                "frozen dF1",
+                "frozen dU",
+                "recal F1",
+                "recal RR",
+                "recal dF1",
+                "recal dU",
+                "recal - frozen dF1",
+                "recal - frozen dU",
+            ],
+            rows,
+        ),
+    ]
     path = write_report(args.out_dir, "threshold_calibration", {"tau_source": tau, "targets": results}, lines)
     print(f"wrote {path}")
 

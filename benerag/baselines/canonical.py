@@ -112,8 +112,10 @@ def info_need_raw(directory: Path, split: str, qids: Sequence[str], field_name: 
 def _info_need_probability(inputs: BaselineInputs, val: pd.DataFrame, test: pd.DataFrame) -> ScoreSet | None:
     if inputs.info_need is None:
         return None
-    return ScoreSet(info_need.probability_scores(info_need_raw(inputs.info_need, "test", test["qid"], "prob_raw")),
-                    info_need.probability_scores(info_need_raw(inputs.info_need, "val", val["qid"], "prob_raw")))
+    return ScoreSet(
+        info_need.probability_scores(info_need_raw(inputs.info_need, "test", test["qid"], "prob_raw")),
+        info_need.probability_scores(info_need_raw(inputs.info_need, "val", val["qid"], "prob_raw")),
+    )
 
 
 def _info_need_yes_no(inputs: BaselineInputs, val: pd.DataFrame, test: pd.DataFrame) -> ScoreSet | None:
@@ -134,8 +136,9 @@ LOADERS: dict[str, Callable[[BaselineInputs, pd.DataFrame, pd.DataFrame], ScoreS
 }
 
 
-def evaluate_baselines(inputs: BaselineInputs, val: pd.DataFrame, test: pd.DataFrame,
-                       names: Sequence[str] = tuple(LOADERS)) -> dict[str, BaselineResult]:
+def evaluate_baselines(
+    inputs: BaselineInputs, val: pd.DataFrame, test: pd.DataFrame, names: Sequence[str] = tuple(LOADERS)
+) -> dict[str, BaselineResult]:
     """Results of every baseline in ``names`` whose stored outputs are given."""
     results = {}
     for name in names:
@@ -144,8 +147,9 @@ def evaluate_baselines(inputs: BaselineInputs, val: pd.DataFrame, test: pd.DataF
             continue
         result = evaluate_rule(name, decision_rule(name), scores.test, test, scores.val, val, scores.outcomes)
         if "stored_decisions" in scores.extra:
-            result.extra["stored_decisions_match"] = bool(np.array_equal(scores.extra["stored_decisions"],
-                                                                         result.decisions))
+            result.extra["stored_decisions_match"] = bool(
+                np.array_equal(scores.extra["stored_decisions"], result.decisions)
+            )
         results[name] = result
     return results
 
@@ -159,8 +163,14 @@ def fixed_policies(test: pd.DataFrame) -> dict[str, BaselineResult]:
     return out
 
 
-def reference_policy(name: str, val_scores: np.ndarray, test_scores: np.ndarray, val: pd.DataFrame,
-                     test: pd.DataFrame, tau: float | None = None) -> BaselineResult:
+def reference_policy(
+    name: str,
+    val_scores: np.ndarray,
+    test_scores: np.ndarray,
+    val: pd.DataFrame,
+    test: pd.DataFrame,
+    tau: float | None = None,
+) -> BaselineResult:
     """A router policy at its validation-selected threshold (Appendix C.2, grid 0.02..0.94) or at a given ``tau``."""
     if tau is None:
         tau = select_threshold(val_scores, val["llm_f1"], val["rag_f1"], rule="grid")

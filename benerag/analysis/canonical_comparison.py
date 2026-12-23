@@ -22,10 +22,18 @@ from benerag.metrics import UTILITY_ALPHA, u_call
 from benerag.router.frame import SOURCE_DATASETS
 from benerag.stats import CI_PERCENTILES, bootstrap_index_stream
 
-METHOD_LABELS = {"always_llm": "Always LLM", "always_rag": "Always RAG", "self_rag": "Self-RAG", "seakr": "SeaKR",
-                 "rowen": "Rowen", "adaptive_rag": "Adaptive-RAG", "skr": "SKR",
-                 "info_need_probability": "Information need", "info_need_yes_no": "Information need (Yes/No)",
-                 "benerag": "BeneRAG"}
+METHOD_LABELS = {
+    "always_llm": "Always LLM",
+    "always_rag": "Always RAG",
+    "self_rag": "Self-RAG",
+    "seakr": "SeaKR",
+    "rowen": "Rowen",
+    "adaptive_rag": "Adaptive-RAG",
+    "skr": "SKR",
+    "info_need_probability": "Information need",
+    "info_need_yes_no": "Information need (Yes/No)",
+    "benerag": "BeneRAG",
+}
 FIGURE_METHODS = ("Always LLM", "Always RAG", "Self-RAG", "SeaKR", "Rowen", "Adaptive-RAG", "SKR", "BeneRAG")
 # Policies whose F1 difference to BeneRAG Appendix D.3 reports, pooled and on one dataset.
 GAIN_POLICIES = {"pooled": ("adaptive_rag", "skr", "rowen", "info_need_probability"), "hotpot_qa": ("adaptive_rag",)}
@@ -41,12 +49,20 @@ def policy_items(results: Mapping[str, BaselineResult]) -> Items:
 
 def pooled_rows(items: Items, alpha: float = UTILITY_ALPHA) -> dict[str, dict[str, float]]:
     """Pooled F1, RR and U_call (Eq. (7)) of every method (Table D.1)."""
-    return {name: {"f1": float(f1.mean()), "rr": float(rr.mean()), "u": float(u_call(f1.mean(), rr.mean(), alpha))}
-            for name, (f1, rr) in items.items()}
+    return {
+        name: {"f1": float(f1.mean()), "rr": float(rr.mean()), "u": float(u_call(f1.mean(), rr.mean(), alpha))}
+        for name, (f1, rr) in items.items()
+    }
 
 
-def per_dataset_rows(items: Items, datasets: np.ndarray, n_boot: int = 10_000, seed: int = 42,
-                     alpha: float = UTILITY_ALPHA, names: Sequence[str] = FIGURE_METHODS) -> dict[str, dict[str, dict]]:
+def per_dataset_rows(
+    items: Items,
+    datasets: np.ndarray,
+    n_boot: int = 10_000,
+    seed: int = 42,
+    alpha: float = UTILITY_ALPHA,
+    names: Sequence[str] = FIGURE_METHODS,
+) -> dict[str, dict[str, dict]]:
     """Per-dataset F1 / RR / U_call with question-bootstrap CIs (Figure 3, Table D.2; one generator for all
     datasets, in order)."""
     rng = np.random.default_rng(seed)
@@ -62,16 +78,26 @@ def per_dataset_rows(items: Items, datasets: np.ndarray, n_boot: int = 10_000, s
                 f1_rep = f1[idx].mean(axis=1)
                 draws[m][0].append(f1_rep)
                 draws[m][1].append(u_call(f1_rep, rr[idx].mean(axis=1), alpha))
-        out[ds] = {m: {"n": n, "f1": float(f1.mean()), "rr": float(rr.mean()),
-                       "u": float(u_call(f1.mean(), rr.mean(), alpha)),
-                       "f1_ci": np.percentile(np.concatenate(draws[m][0]), list(CI_PERCENTILES)).tolist(),
-                       "u_ci": np.percentile(np.concatenate(draws[m][1]), list(CI_PERCENTILES)).tolist()}
-                   for m, (f1, rr) in arrays.items()}
+        out[ds] = {
+            m: {
+                "n": n,
+                "f1": float(f1.mean()),
+                "rr": float(rr.mean()),
+                "u": float(u_call(f1.mean(), rr.mean(), alpha)),
+                "f1_ci": np.percentile(np.concatenate(draws[m][0]), list(CI_PERCENTILES)).tolist(),
+                "u_ci": np.percentile(np.concatenate(draws[m][1]), list(CI_PERCENTILES)).tolist(),
+            }
+            for m, (f1, rr) in arrays.items()
+        }
     return out
 
 
-def benerag_gains(benerag: BaselineResult, results: Mapping[str, BaselineResult], datasets: np.ndarray,
-                  policies: Mapping[str, Sequence[str]] = GAIN_POLICIES) -> dict[str, dict]:
+def benerag_gains(
+    benerag: BaselineResult,
+    results: Mapping[str, BaselineResult],
+    datasets: np.ndarray,
+    policies: Mapping[str, Sequence[str]] = GAIN_POLICIES,
+) -> dict[str, dict]:
     """F1 gains of Appendix D.3: paired bootstrap of BeneRAG minus each listed policy, pooled or on one dataset."""
     out = {}
     for scope, names in policies.items():
@@ -83,8 +109,7 @@ def benerag_gains(benerag: BaselineResult, results: Mapping[str, BaselineResult]
     return out
 
 
-def comparison_report(results: Mapping[str, BaselineResult], benerag: BaselineResult,
-                      datasets: np.ndarray) -> dict:
+def comparison_report(results: Mapping[str, BaselineResult], benerag: BaselineResult, datasets: np.ndarray) -> dict:
     """Table D.1 rows of every policy, Figure 3 / Table D.2 per-dataset rows and the gains of Appendix D.3."""
     every = {**results, "benerag": benerag}
     items = policy_items(every)
@@ -100,5 +125,9 @@ def comparison_report(results: Mapping[str, BaselineResult], benerag: BaselineRe
 def figure_data(report: Mapping[str, object]) -> dict:
     """Input of Figure 3: the per-dataset rows, the pooled rows of the plotted methods and the thresholds."""
     pooled = report["pooled"]
-    return {"per_dataset": report["per_dataset"], "pooled": {m: pooled[m] for m in FIGURE_METHODS if m in pooled},
-            "thresholds": report["thresholds"], "n": report["n"]}
+    return {
+        "per_dataset": report["per_dataset"],
+        "pooled": {m: pooled[m] for m in FIGURE_METHODS if m in pooled},
+        "thresholds": report["thresholds"],
+        "n": report["n"],
+    }

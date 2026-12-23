@@ -15,9 +15,15 @@ from benerag.data.target_inputs import question_sets
 
 
 def source_table(path):
-    table = pd.DataFrame({"qid": ["s1", "0012", "h1"], "dataset": ["squad_v1", "squad_v1", "hotpot_qa"],
-                          "question": ["NaN", "", "Q?"], "gold_answers": ["['x']", "['null']", "['y']"],
-                          "source_document": ["D1", "D1", "D2"]})
+    table = pd.DataFrame(
+        {
+            "qid": ["s1", "0012", "h1"],
+            "dataset": ["squad_v1", "squad_v1", "hotpot_qa"],
+            "question": ["NaN", "", "Q?"],
+            "gold_answers": ["['x']", "['null']", "['y']"],
+            "source_document": ["D1", "D1", "D2"],
+        }
+    )
     table.to_csv(path, index=False)
     return table
 
@@ -53,8 +59,13 @@ def test_stratified_split_sizes_and_qid_order(tmp_path):
 
 
 def test_dataset_composition_rows():
-    frame = pd.DataFrame({"split": ["test"] * 4 + ["train"], "y_benefit": [1, 0, 1, 0, 1],
-                          "dataset": ["squad_v1", "squad_v1", "hotpot_qa", "adversarial_qa", "squad_v1"]})
+    frame = pd.DataFrame(
+        {
+            "split": ["test"] * 4 + ["train"],
+            "y_benefit": [1, 0, 1, 0, 1],
+            "dataset": ["squad_v1", "squad_v1", "hotpot_qa", "adversarial_qa", "squad_v1"],
+        }
+    )
     table = dataset_composition(frame).set_index("dataset")
     assert table.index.tolist() == ["squad_v1", "hotpot_qa", "adversarial_qa", "pooled"]
     assert table.loc["squad_v1", "positive_benefit_rate"] == 0.5
@@ -74,13 +85,23 @@ def test_target_question_sets_draw_from_split_order(monkeypatch):
 
 
 def test_suite_helpers():
-    questions = pd.DataFrame({"qid": ["a", "b"], "dataset": ["nq", "nq"], "question": ["Q1", "Q2"],
-                              "gold_answers": ['["x"]', '["y", "z"]'], "document_sha256": ["d1", "d2"]})
+    questions = pd.DataFrame(
+        {
+            "qid": ["a", "b"],
+            "dataset": ["nq", "nq"],
+            "question": ["Q1", "Q2"],
+            "gold_answers": ['["x"]', '["y", "z"]'],
+            "document_sha256": ["d1", "d2"],
+        }
+    )
     inputs = suite_inputs(questions, {"a": "c1", "b": "c2"})
     assert inputs["context"].tolist() == ["c1", "c2"]
     assert chunk_bounds(5001) == {0: (0, 2500), 1: (2500, 5000), 2: (5000, 5001)}
-    table = assemble_suite_table(questions, {"a": {"samples": ["x"] * 5}, "b": {"samples": ["w"] * 5}},
-                                 {"a": {"self_confidence_score": 0.7}, "b": {"self_confidence_score": 0.1}},
-                                 {"a": {"answer": "x"}, "b": {"answer": "z"}})
+    table = assemble_suite_table(
+        questions,
+        {"a": {"samples": ["x"] * 5}, "b": {"samples": ["w"] * 5}},
+        {"a": {"self_confidence_score": 0.7}, "b": {"self_confidence_score": 0.1}},
+        {"a": {"answer": "x"}, "b": {"answer": "z"}},
+    )
     assert table["gold_answers"].tolist() == ["['x']", "['y', 'z']"]
     assert table["rag_f1"].tolist() == [1.0, 1.0]

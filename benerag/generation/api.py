@@ -62,8 +62,9 @@ OPENAI_REQUESTS = {
 ANTHROPIC_REQUESTS = {
     "llm": ApiRequest({"temperature": 0.8, "max_tokens": 64}, calls=API_K_SAMPLES),
     "rag": ApiRequest({"temperature": 0.0, "max_tokens": 64}),
-    "conf_requery": ApiRequest({"temperature": 0.0, "max_tokens": CLAUDE_CONFIDENCE_MAX_TOKENS},
-                               model=CLAUDE_CONFIDENCE_MODEL),
+    "conf_requery": ApiRequest(
+        {"temperature": 0.0, "max_tokens": CLAUDE_CONFIDENCE_MAX_TOKENS}, model=CLAUDE_CONFIDENCE_MODEL
+    ),
 }
 PROMPT_JOB = {"llm": "llm", "conf": "conf", "rag": "rag", "extra": "llm", "conf_requery": "conf"}
 
@@ -76,7 +77,7 @@ def with_retries(call: Callable[[], object], attempts: int = 5, delay: float = 2
         except Exception:
             if attempt == attempts - 1:
                 raise
-            time.sleep(min(delay * 2 ** attempt, max_delay))
+            time.sleep(min(delay * 2**attempt, max_delay))
     return None
 
 
@@ -94,8 +95,11 @@ class OpenAIGenerator:
     def replies(self, system: str, user: str, request: ApiRequest) -> list[Reply]:
         """The ``n`` choices of one request."""
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        response = with_retries(lambda: self.client.chat.completions.create(
-            model=request.model or self.model, messages=messages, **request.params))
+        response = with_retries(
+            lambda: self.client.chat.completions.create(
+                model=request.model or self.model, messages=messages, **request.params
+            )
+        )
         return [Reply((c.message.content or "").strip(), c.finish_reason, response.model) for c in response.choices]
 
 
@@ -112,12 +116,19 @@ class AnthropicGenerator:
 
     def reply(self, system: str, user: str, request: ApiRequest) -> Reply:
         """Concatenated text blocks of one reply with its stop reason, model and token counts."""
-        response = with_retries(lambda: self.client.messages.create(
-            model=request.model or self.model, system=system, messages=[{"role": "user", "content": user}],
-            **request.params), attempts=8)
+        response = with_retries(
+            lambda: self.client.messages.create(
+                model=request.model or self.model,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+                **request.params,
+            ),
+            attempts=8,
+        )
         text = "".join(getattr(block, "text", "") for block in (response.content or [])).strip()
-        return Reply(text, response.stop_reason, response.model, response.usage.input_tokens,
-                     response.usage.output_tokens)
+        return Reply(
+            text, response.stop_reason, response.model, response.usage.input_tokens, response.usage.output_tokens
+        )
 
     def replies(self, system: str, user: str, request: ApiRequest) -> list[Reply]:
         """``request.calls`` independent replies."""
@@ -134,8 +145,13 @@ def _samples(replies: Sequence[Reply]) -> dict:
 
 def _requery(replies: Sequence[Reply]) -> dict:
     reply = replies[0]
-    return {"raw": reply.text, "stop_reason": reply.stop_reason, "model": reply.model,
-            "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens}
+    return {
+        "raw": reply.text,
+        "stop_reason": reply.stop_reason,
+        "model": reply.model,
+        "input_tokens": reply.input_tokens,
+        "output_tokens": reply.output_tokens,
+    }
 
 
 RECORDS: dict[str, Callable[[Sequence[Reply]], dict]] = {
@@ -152,14 +168,20 @@ def api_record(job: str, qid: str, replies: Sequence[Reply]) -> dict:
     return {"qid": qid, **RECORDS[job](replies)}
 
 
-def run_api_job(generator, job: str, rows: Sequence[Mapping], extra: Mapping[str, object], out_path: Path,
-                workers: int = 8) -> int:
+def run_api_job(
+    generator, job: str, rows: Sequence[Mapping], extra: Mapping[str, object], out_path: Path, workers: int = 8
+) -> int:
     """Request every row not yet in ``out_path`` with a thread pool; returns the number of failed rows."""
     request = generator.requests[job]
     if PROMPT_JOB[job] == "conf":
         require_first_samples((r["qid"] for r in rows), extra)
-    settings = {"job": job, "model": request.model or generator.model, "params": request.params,
-                "calls": request.calls, "prompt": list(PROMPT_TEMPLATES[PROMPT_JOB[job]])}
+    settings = {
+        "job": job,
+        "model": request.model or generator.model,
+        "params": request.params,
+        "calls": request.calls,
+        "prompt": list(PROMPT_TEMPLATES[PROMPT_JOB[job]]),
+    }
     inputs = ((r["qid"], r["question"], extra.get(r["qid"])) for r in rows)
     bind_generation(out_path, settings, inputs)
     done = completed_qids(out_path, {r["qid"] for r in rows})

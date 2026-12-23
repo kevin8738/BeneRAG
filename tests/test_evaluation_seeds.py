@@ -34,8 +34,12 @@ def test_five_seed_test_evaluation(tmp_path):
 
 def test_per_dataset_threshold(tmp_path):
     registry, val, test = setup_runs(tmp_path, ["benerag"])
-    out = per_dataset_threshold(registry.scores("benerag_s42", "val", val["qid"]),
-                                registry.scores("benerag_s42", "test", test["qid"]), val, test)
+    out = per_dataset_threshold(
+        registry.scores("benerag_s42", "val", val["qid"]),
+        registry.scores("benerag_s42", "test", test["qid"]),
+        val,
+        test,
+    )
     assert set(out["tau_dataset"]) == {"squad_v1", "hotpot_qa", "adversarial_qa"}
     assert out["dF1"]["ci95"][0] <= out["dF1"]["mean"] <= out["dF1"]["ci95"][1]
     assert {"tau_pooled", "RR_pooled", "RR_dataset", "dU_call"} <= set(out)

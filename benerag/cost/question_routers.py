@@ -66,9 +66,10 @@ class SkrRouter:
 
     def score(self, question: str) -> tuple[float, int]:
         torch = self.torch
-        encoded = self.tokenizer([first_line(question)], truncation=True, max_length=SKR_MAX_LEN,
-                                 return_tensors="pt").to(self.device)
-        autocast = (torch.autocast("cuda", dtype=torch.bfloat16) if self.device.startswith("cuda") else nullcontext())
+        encoded = self.tokenizer(
+            [first_line(question)], truncation=True, max_length=SKR_MAX_LEN, return_tensors="pt"
+        ).to(self.device)
+        autocast = torch.autocast("cuda", dtype=torch.bfloat16) if self.device.startswith("cuda") else nullcontext()
         with torch.no_grad(), autocast:
             logits = self.model(encoded)
         return float(torch.softmax(logits.float(), dim=-1)[0, 0].item()), int(encoded["input_ids"].shape[1])
@@ -85,13 +86,19 @@ class AdaptiveRagRouter:
         self.tokenizer = AutoTokenizer.from_pretrained(str(checkpoint_dir))
         model = T5ForConditionalGeneration.from_pretrained(str(checkpoint_dir), dtype=torch.float32)
         self.model = model.float().to(device).eval()
-        self.label_ids = [int(self.tokenizer(label, add_special_tokens=False)["input_ids"][0])
-                          for label in ADAPTIVE_RAG_LABELS]
+        self.label_ids = [
+            int(self.tokenizer(label, add_special_tokens=False)["input_ids"][0]) for label in ADAPTIVE_RAG_LABELS
+        ]
 
     def score(self, question: str) -> tuple[float, int]:
         torch = self.torch
-        encoded = self.tokenizer([first_line(question).strip()], truncation=True, max_length=ADAPTIVE_RAG_MAX_LEN,
-                                 padding=True, return_tensors="pt").to(self.device)
+        encoded = self.tokenizer(
+            [first_line(question).strip()],
+            truncation=True,
+            max_length=ADAPTIVE_RAG_MAX_LEN,
+            padding=True,
+            return_tensors="pt",
+        ).to(self.device)
         decoder = torch.full((1, 1), self.model.config.decoder_start_token_id, dtype=torch.long, device=self.device)
         with torch.no_grad():
             logits = self.model(**encoded, decoder_input_ids=decoder).logits[:, 0, :]

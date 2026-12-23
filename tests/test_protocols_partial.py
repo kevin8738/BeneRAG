@@ -25,10 +25,15 @@ def test_title_colon_containment():
 
 
 def test_attribution_labels_first_match_is_primary():
-    replay = pd.DataFrame({"qid": ["a", "b", "c", "d"], "dropped": [1, 1, 1, 0],
-                           "removed_own_visible": [1, 0, 0, 0], "removed_other_visible": [1, 0, 0, 0],
-                           "same_title_other_visible": [0, 1, 0, 0]})
+    replay = pd.DataFrame(
+        {
+            "qid": ["a", "b", "c", "d"],
+            "dropped": [1, 1, 1, 0],
+            "removed_own_visible": [1, 0, 0, 0],
+            "removed_other_visible": [1, 0, 0, 0],
+            "same_title_other_visible": [0, 1, 0, 0],
+        }
+    )
     out = attribute_both(replay, ["a", "b", "c", "d"])
     assert out["n_both"] == 4
-    assert out["primary_counts"] == {"own_doc_reentry": 1, "other_doc_sametitle": 1, "string_only": 1,
-                                     "not_removed": 1}
+    assert out["primary_counts"] == {"own_doc_reentry": 1, "other_doc_sametitle": 1, "string_only": 1, "not_removed": 1}

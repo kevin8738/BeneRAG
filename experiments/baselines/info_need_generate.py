@@ -43,16 +43,23 @@ def main() -> None:
     args = parse_args()
     text = questions(args.merged)
     generator = info_need.InfoNeedGenerator(args.device)
-    write_json(args.out_dir / "generation_settings.json", {"prompts": info_need.PROMPTS, "decoding": generator.settings()})
+    write_json(
+        args.out_dir / "generation_settings.json", {"prompts": info_need.PROMPTS, "decoding": generator.settings()}
+    )
     for split in args.splits:
         path = args.out_dir / f"gen_{split}.jsonl"
         done = set(read_records([path])) if path.exists() else set()
         todo = [q for q in load_split(args.frame, split, ("qid", "split"))["qid"] if q not in done]
         for start in range(0, len(todo), info_need.BATCH_SIZE):
-            batch = todo[start:start + info_need.BATCH_SIZE]
+            batch = todo[start : start + info_need.BATCH_SIZE]
             raw = {kind: generator.run(kind, [text[q] for q in batch]) for kind in KINDS}
-            append_records(path, [{"qid": q, "prob_raw": p, "yn_raw": y}
-                                  for q, p, y in zip(batch, raw["probability"], raw["yes_no"], strict=True)])
+            append_records(
+                path,
+                [
+                    {"qid": q, "prob_raw": p, "yn_raw": y}
+                    for q, p, y in zip(batch, raw["probability"], raw["yes_no"], strict=True)
+                ],
+            )
 
 
 if __name__ == "__main__":

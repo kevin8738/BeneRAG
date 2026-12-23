@@ -32,19 +32,30 @@ def job_rows(raw_dir: str | Path, job: str, split_qids: set[str]) -> tuple[dict[
                 continue
             rows[qid] = record
         per_file[path.name] = {"rows": n, "sha256": sha256_file(path)}
-    return rows, {"files": per_file, "total_lines": lines, "unique_qids": len(rows), "duplicate_lines": duplicates,
-                  "missing": len(split_qids - rows.keys()), "foreign": len(rows.keys() - split_qids)}
+    return rows, {
+        "files": per_file,
+        "total_lines": lines,
+        "unique_qids": len(rows),
+        "duplicate_lines": duplicates,
+        "missing": len(split_qids - rows.keys()),
+        "foreign": len(rows.keys() - split_qids),
+    }
 
 
 def conf_summary(conf: Mapping[str, dict], split: Mapping[str, str]) -> dict:
     """First-token parse failures (overall and on test) and recorded-value consistency."""
     parsed = {q: first_token_value(r["raw"]) for q, r in conf.items()}
     failed = [q for q, v in parsed.items() if v is None]
-    stored_ok = sum((FALLBACK if parsed[q] is None else parsed[q]) == r["self_confidence_score"]
-                    for q, r in conf.items())
-    return {"n": len(conf), "strict_parse_fail": len(failed),
-            "strict_fail_test": sum(split.get(q) == "test" for q in failed),
-            "test_n": sum(split.get(q) == "test" for q in conf), "stored_equals_strict_or_0.5": stored_ok}
+    stored_ok = sum(
+        (FALLBACK if parsed[q] is None else parsed[q]) == r["self_confidence_score"] for q, r in conf.items()
+    )
+    return {
+        "n": len(conf),
+        "strict_parse_fail": len(failed),
+        "strict_fail_test": sum(split.get(q) == "test" for q in failed),
+        "test_n": sum(split.get(q) == "test" for q in conf),
+        "stored_equals_strict_or_0.5": stored_ok,
+    }
 
 
 def raw_integrity(raw_dir: str | Path, split: Mapping[str, str]) -> dict:

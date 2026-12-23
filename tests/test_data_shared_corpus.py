@@ -25,9 +25,15 @@ def test_search_orders_by_score_then_id():
 
 
 def test_squad_questions_and_passages():
-    corpus = pd.DataFrame({"dataset": ["squad_v1", "squad_v1", "hotpot_qa"], "qid": ["a", "b", "c"],
-                           "question": ["q", "q", "q"], "gold_answers": ["['x']"] * 3,
-                           "source_document": ["D1", "D1", "D2"]})
+    corpus = pd.DataFrame(
+        {
+            "dataset": ["squad_v1", "squad_v1", "hotpot_qa"],
+            "qid": ["a", "b", "c"],
+            "question": ["q", "q", "q"],
+            "gold_answers": ["['x']"] * 3,
+            "source_document": ["D1", "D1", "D2"],
+        }
+    )
     split = {"b": "test", "a": "train", "c": "val"}
     questions, passages = sc.squad_questions_and_passages(corpus, split)
     assert passages["passage_id"].tolist() == [0] and questions["passage_id"].tolist() == [0, 0]
@@ -36,8 +42,12 @@ def test_squad_questions_and_passages():
 
 
 def test_budget_choice_is_smallest_budget_keeping_99_percent():
-    report = {"none": {"answer_containment": 0.80}, "256": {"answer_containment": 0.70},
-              "384": {"answer_containment": 0.793}, "512": {"answer_containment": 0.795}}
+    report = {
+        "none": {"answer_containment": 0.80},
+        "256": {"answer_containment": 0.70},
+        "384": {"answer_containment": 0.793},
+        "512": {"answer_containment": 0.795},
+    }
     chosen, threshold = sc.choose_budget(report, budgets=(256, 384, 512, None))
     assert (chosen, threshold) == (384, 0.99 * 0.80)
     assert sc.contains_gold("It is in New York City", "['New York']")

@@ -29,18 +29,27 @@ def report_lines(tables: dict) -> list[str]:
     lines = ["## F1 at exact budgets (seed 42)", ""]
     lines += metric_table(tables["budget_F1"], list(BUDGET_KEYS))
     lines += ["", "## Paired differences (seed 42, 95% CI)", ""]
-    lines += markdown_table(["Difference", *BUDGET_KEYS],
-                            [[name, *(f"{d[k]['mean']:+.4f} [{d[k]['ci95'][0]:+.4f}, {d[k]['ci95'][1]:+.4f}]"
-                                      for k in BUDGET_KEYS)] for name, d in tables["paired_differences"].items()])
+    lines += markdown_table(
+        ["Difference", *BUDGET_KEYS],
+        [
+            [name, *(f"{d[k]['mean']:+.4f} [{d[k]['ci95'][0]:+.4f}, {d[k]['ci95'][1]:+.4f}]" for k in BUDGET_KEYS)]
+            for name, d in tables["paired_differences"].items()
+        ],
+    )
     lines += ["", "## Five-seed mean differences", ""]
-    lines += markdown_table(["Difference", *BUDGET_KEYS],
-                            [[name, *(f"{d[k]:+.4f}" for k in BUDGET_KEYS)]
-                             for name, d in tables["five_seed_differences"].items()])
+    lines += markdown_table(
+        ["Difference", *BUDGET_KEYS],
+        [[name, *(f"{d[k]:+.4f}" for k in BUDGET_KEYS)] for name, d in tables["five_seed_differences"].items()],
+    )
     for name, summary in tables["five_seed_summaries"].items():
         lines += ["", f"## Five-seed {name} with pooled CI", ""]
-        lines += markdown_table(["Budget", "mean", "positive seeds", "p", "pooled 95% CI"],
-                                [[k, f"{s['mean']:+.4f}", s["n_positive"], f"{s['p_two_sided']:.3g}", s["pooled_ci95"]]
-                                 for k, s in summary.items()])
+        lines += markdown_table(
+            ["Budget", "mean", "positive seeds", "p", "pooled 95% CI"],
+            [
+                [k, f"{s['mean']:+.4f}", s["n_positive"], f"{s['p_two_sided']:.3g}", s["pooled_ci95"]]
+                for k, s in summary.items()
+            ],
+        )
     return lines
 
 

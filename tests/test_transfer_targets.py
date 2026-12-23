@@ -15,8 +15,11 @@ from benerag.transfer.targets import (
     observation_frame,
 )
 
-QUESTIONS = SourceQuestions({"q1": "Who?", "q2": "When?"}, {"q1": "['Ann']", "q2": "['1990', 'nineteen ninety']"},
-                            {"q1": "squad", "q2": "hotpotqa"})
+QUESTIONS = SourceQuestions(
+    {"q1": "Who?", "q2": "When?"},
+    {"q1": "['Ann']", "q2": "['1990', 'nineteen ninety']"},
+    {"q1": "squad", "q2": "hotpotqa"},
+)
 
 
 def test_canonical_qids_keep_file_order(tmp_path):
@@ -30,8 +33,10 @@ def _write_jsonl(path, records):
 
 
 def test_observation_frame(tmp_path):
-    _write_jsonl(tmp_path / "llm.jsonl", [{"qid": "q1", "samples": ["Bob", "Ann", "ann"]},
-                                          {"qid": "q2", "samples": ["1990", "1991", "1992"]}])
+    _write_jsonl(
+        tmp_path / "llm.jsonl",
+        [{"qid": "q1", "samples": ["Bob", "Ann", "ann"]}, {"qid": "q2", "samples": ["1990", "1991", "1992"]}],
+    )
     _write_jsonl(tmp_path / "conf.jsonl", [{"qid": "q1", "raw": "Confidence: 0.3"}, {"qid": "q2", "raw": "unsure"}])
     _write_jsonl(tmp_path / "rag.jsonl", [{"qid": "q1", "answer": "Bob"}, {"qid": "q2", "answer": "1990"}])
     files = {job: [tmp_path / f"{job}.jsonl"] for job in ("llm", "conf", "rag")}
@@ -56,15 +61,25 @@ def test_target_layouts(tmp_path):
     # Qwen2.5-7B-Instruct (Table 4 target): branch shards with five samples, of which the router reads the first three.
     _write_jsonl(raw / "llm_s0of2.jsonl", [{"qid": "q1", "samples": ["Ann", "Bob", "Bob", "Ann", "Ann"]}])
     _write_jsonl(raw / "llm_s1of2.jsonl", [{"qid": "q2", "samples": ["1990", "1990", "x", "y", "z"]}])
-    _write_jsonl(raw / "conf_all.jsonl", [{"qid": "q1", "raw": "0.9", "self_confidence_score": 0.9},
-                                          {"qid": "q2", "raw": "1", "self_confidence_score": 1.0}])
+    _write_jsonl(
+        raw / "conf_all.jsonl",
+        [
+            {"qid": "q1", "raw": "0.9", "self_confidence_score": 0.9},
+            {"qid": "q2", "raw": "1", "self_confidence_score": 1.0},
+        ],
+    )
     _write_jsonl(raw / "rag_all.jsonl", [{"qid": "q1", "answer": "Ann"}, {"qid": "q2", "answer": "1991"}])
     (raw / "generation_settings_llm_s0of2.json").write_text("{}", encoding="utf-8")
     assert [p.name for p in TARGETS["qwen25"].output_files(raw)["llm"]] == ["llm_s0of2.jsonl", "llm_s1of2.jsonl"]
-    frame = build_target_frame(TARGETS["qwen25"], ["q1", "q2"], QUESTIONS,
-                               {"observations": observations, "branches": raw}).set_index("qid")
-    assert frame.loc["q1", "text"].splitlines()[1:] == ["Sample 1: Ann", "Sample 2: Bob", "Sample 3: Bob",
-                                                        "Self-reported confidence: 0.9"]
+    frame = build_target_frame(
+        TARGETS["qwen25"], ["q1", "q2"], QUESTIONS, {"observations": observations, "branches": raw}
+    ).set_index("qid")
+    assert frame.loc["q1", "text"].splitlines()[1:] == [
+        "Sample 1: Ann",
+        "Sample 2: Bob",
+        "Sample 3: Bob",
+        "Self-reported confidence: 0.9",
+    ]
     assert (frame.loc["q1", "llm_f1"], frame.loc["q1", "rag_f1"]) == (0.0, 1.0)
     assert frame.loc["q2", "text"].endswith("confidence: 1.0") and frame.loc["q2", "llm_f1"] == 1.0
 
@@ -87,5 +102,11 @@ def test_api_prompts_and_records():
     assert record == {"qid": "q", "answer": "ann", "samples": ["Bob", "ann", "Ann"]}
     assert api_record("conf", "q", [Reply("0.9", "end_turn")]) == {"qid": "q", "raw": "0.9"}
     requery = api_record("conf_requery", "q", [Reply("0.9", "end_turn", "m", 45, 2)])
-    assert requery == {"qid": "q", "raw": "0.9", "stop_reason": "end_turn", "model": "m", "input_tokens": 45,
-                       "output_tokens": 2}
+    assert requery == {
+        "qid": "q",
+        "raw": "0.9",
+        "stop_reason": "end_turn",
+        "model": "m",
+        "input_tokens": 45,
+        "output_tokens": 2,
+    }

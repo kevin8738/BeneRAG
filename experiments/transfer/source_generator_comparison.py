@@ -71,19 +71,27 @@ def router_row(registry: ScoreRegistry, stem: str, val: pd.DataFrame, test: pd.D
     outcomes = branch_f1(test)
     budgets = exact_budget_f1(test_scores, outcomes["llm_f1"], outcomes["rag_f1"])
     point = policy_metrics(invoke(test_scores, tau), outcomes)
-    return {"tau": tau, "benefit_AUROC": benefit_auroc(test["y_benefit"], test_scores),
-            **{column: budgets[b] for column, b in zip(BUDGET_COLUMNS, BUDGETS, strict=True)},
-            **{key: point[key] for key in OPERATING_POINT}}
+    return {
+        "tau": tau,
+        "benefit_AUROC": benefit_auroc(test["y_benefit"], test_scores),
+        **{column: budgets[b] for column, b in zip(BUDGET_COLUMNS, BUDGETS, strict=True)},
+        **{key: point[key] for key in OPERATING_POINT},
+    }
 
 
-def generator_rows(registry: ScoreRegistry, frame_path: str | Path, generator: SourceGenerator,
-                   seed: int = REFERENCE_SEED) -> dict[str, object]:
+def generator_rows(
+    registry: ScoreRegistry, frame_path: str | Path, generator: SourceGenerator, seed: int = REFERENCE_SEED
+) -> dict[str, object]:
     """The Table H.6 block of one source generator on its own router frame."""
     val, test = (load_split(frame_path, split) for split in ("val", "test"))
     fixed = fixed_policy_metrics(branch_f1(test))
     rows: dict[str, dict] = {label: {key: fixed[label][key] for key in OPERATING_POINT} for label in FIXED_ROWS}
-    rows.update({ESTIMATOR_LABELS[e]: router_row(registry, run_stem(e, seed, generator.tag), val, test)
-                 for e in generator.estimators})
+    rows.update(
+        {
+            ESTIMATOR_LABELS[e]: router_row(registry, run_stem(e, seed, generator.tag), val, test)
+            for e in generator.estimators
+        }
+    )
     return {"frame": str(frame_path), "tag": generator.tag, "n_val": len(val), "n_test": len(test), "rows": rows}
 
 
@@ -110,10 +118,17 @@ def main() -> None:
     ap.add_argument("--out-dir", default=str(transfer_dir("results")))
     args = ap.parse_args()
     registry = registry_from_args(args)
-    blocks = {QWEN25.label: generator_rows(registry, args.qwen25_frame, QWEN25),
-              QWEN35.label: generator_rows(registry, args.frame, QWEN35)}
-    path = write_result(args.out_dir, "source_generator_comparison", {"seed": REFERENCE_SEED, "generators": blocks},
-                        "Seed-42 source-domain results of the two source generators (Table H.6)", report_lines(blocks))
+    blocks = {
+        QWEN25.label: generator_rows(registry, args.qwen25_frame, QWEN25),
+        QWEN35.label: generator_rows(registry, args.frame, QWEN35),
+    }
+    path = write_result(
+        args.out_dir,
+        "source_generator_comparison",
+        {"seed": REFERENCE_SEED, "generators": blocks},
+        "Seed-42 source-domain results of the two source generators (Table H.6)",
+        report_lines(blocks),
+    )
     print(f"wrote {path}")
 
 

@@ -23,13 +23,15 @@ def test_registry_default_and_map(tmp_path):
     write_run(tmp_path, "fb_s42", frame, scores)
     table = frame[["qid"]].assign(score_benefit=scores[::-1])
     table.to_csv(tmp_path / "table.csv", index=False)
-    (tmp_path / "map.json").write_text(json.dumps({"fc_s42": {"val": "table.csv", "test": "table.csv",
-                                                             "column": "score_benefit"}}))
+    (tmp_path / "map.json").write_text(
+        json.dumps({"fc_s42": {"val": "table.csv", "test": "table.csv", "column": "score_benefit"}})
+    )
     reg = ScoreRegistry.from_map(tmp_path / "map.json", tmp_path)
     test = frame[frame["split"] == "test"]
     np.testing.assert_allclose(reg.scores("fb_s42", "test", test["qid"]), scores[frame["split"] == "test"])
-    np.testing.assert_allclose(reg.scores("fc_s42", "test", test["qid"][::-1]),
-                               scores[::-1][frame["split"] == "test"][::-1])
+    np.testing.assert_allclose(
+        reg.scores("fc_s42", "test", test["qid"][::-1]), scores[::-1][frame["split"] == "test"][::-1]
+    )
 
 
 def test_load_split_and_split_map(tmp_path):

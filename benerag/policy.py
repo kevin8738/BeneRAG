@@ -60,16 +60,23 @@ def threshold_candidates(val_scores: ArrayLike, rule: str = "grid") -> np.ndarra
     return CANDIDATE_RULES[rule](np.asarray(val_scores, dtype=float))
 
 
-def threshold_objective(val_scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, candidates: ArrayLike,
-                        alpha: float = UTILITY_ALPHA) -> list[float]:
+def threshold_objective(
+    val_scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, candidates: ArrayLike, alpha: float = UTILITY_ALPHA
+) -> list[float]:
     """Validation U_call = F1 - alpha * RR (Eq. (7)) of the policy score > t for every candidate t."""
     scores = np.asarray(val_scores, dtype=float)
     y0, y1 = np.asarray(llm_f1, dtype=float), np.asarray(rag_f1, dtype=float)
     return [u_call(float(np.where(scores > t, y1, y0).mean()), float((scores > t).mean()), alpha) for t in candidates]
 
 
-def select_threshold(val_scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, rule: str = "grid",
-                     alpha: float = UTILITY_ALPHA, candidates: ArrayLike | None = None) -> float:
+def select_threshold(
+    val_scores: ArrayLike,
+    llm_f1: ArrayLike,
+    rag_f1: ArrayLike,
+    rule: str = "grid",
+    alpha: float = UTILITY_ALPHA,
+    candidates: ArrayLike | None = None,
+) -> float:
     """Threshold rule of Appendix C.2: the first candidate that maximizes validation U_call (alpha = 0 maximizes F1).
 
     ``candidates`` overrides the registered ``rule``.
@@ -86,8 +93,9 @@ def rounded_threshold(val_scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLik
     return round(select_threshold(val_scores, llm_f1, rag_f1, rule="grid", alpha=UTILITY_ALPHA), digits)
 
 
-def source_threshold(frame_path: str | Path, split_path: str | Path, val_scores_path: str | Path,
-                     column: str = "score") -> float:
+def source_threshold(
+    frame_path: str | Path, split_path: str | Path, val_scores_path: str | Path, column: str = "score"
+) -> float:
     """Threshold rule of Appendix C.2 on the source validation questions, in the order of the canonical split file
     (the source-selected tau kept frozen in the transfer experiments of Section 4.4)."""
     val_qids = [qid for qid, part in read_split(split_path).items() if part == "val"]
@@ -98,8 +106,13 @@ def source_threshold(frame_path: str | Path, split_path: str | Path, val_scores_
     return select_threshold(read_scores(val_scores_path, val_qids, column), val["llm_f1"], val["rag_f1"])
 
 
-def router_threshold(tau: float | None, frame_path: str | Path, split_path: str | Path,
-                     val_scores_path: str | Path, column: str = "score") -> float:
+def router_threshold(
+    tau: float | None,
+    frame_path: str | Path,
+    split_path: str | Path,
+    val_scores_path: str | Path,
+    column: str = "score",
+) -> float:
     """``tau`` when given, else the threshold rule on the source validation scores (``source_threshold``)."""
     return tau if tau is not None else source_threshold(frame_path, split_path, val_scores_path, column)
 
@@ -121,7 +134,7 @@ def budget_label(budget: float) -> str:
 def _budget_mask(scores: np.ndarray, budget: float, ties: np.ndarray) -> np.ndarray:
     order = np.lexsort((ties, -scores))
     mask = np.zeros(len(scores), dtype=bool)
-    mask[order[:round(budget * len(scores))]] = True
+    mask[order[: round(budget * len(scores))]] = True
     return mask
 
 
@@ -131,8 +144,9 @@ def single_budget_mask(scores: ArrayLike, budget: float, seed: int = TIE_SEED) -
     return _budget_mask(values, budget, np.random.default_rng(seed).random(len(values)))
 
 
-def exact_budget_masks(scores: ArrayLike, budgets: Sequence[float] = BUDGETS,
-                       seed: int = TIE_SEED) -> dict[float, np.ndarray]:
+def exact_budget_masks(
+    scores: ArrayLike, budgets: Sequence[float] = BUDGETS, seed: int = TIE_SEED
+) -> dict[float, np.ndarray]:
     """Select top round(b N) questions. Standard budgets keep their Appendix D.1 draw even when
     filtered or reordered. Custom budgets consume a separate stream in the supplied order.
     """
@@ -148,8 +162,9 @@ def exact_budget_masks(scores: ArrayLike, budgets: Sequence[float] = BUDGETS,
     return {b: _budget_mask(values, b, draws[b] if b in draws else custom.random(len(values))) for b in budgets}
 
 
-def exact_budget_f1(scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, budgets: Sequence[float] = BUDGETS,
-                    seed: int = TIE_SEED) -> dict[float, float]:
+def exact_budget_f1(
+    scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, budgets: Sequence[float] = BUDGETS, seed: int = TIE_SEED
+) -> dict[float, float]:
     """Mean served F1 at each exact budget (Table 8)."""
     llm, rag = np.asarray(llm_f1, dtype=float), np.asarray(rag_f1, dtype=float)
     return {b: float(np.where(m, rag, llm).mean()) for b, m in exact_budget_masks(scores, budgets, seed).items()}

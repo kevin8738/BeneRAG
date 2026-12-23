@@ -25,8 +25,16 @@ from benerag.router.features import answer_features
 from benerag.router.serialize import question_from_text, serialize_observation
 from benerag.text import exact_match, majority_answer, parse_gold_answers, token_f1
 
-MERGED_COLUMNS = ["qid", "dataset", "question", "llm_answers", "gold_answers", "self_confidence_score",
-                  "rag_f1", "rag_em"]
+MERGED_COLUMNS = [
+    "qid",
+    "dataset",
+    "question",
+    "llm_answers",
+    "gold_answers",
+    "self_confidence_score",
+    "rag_f1",
+    "rag_em",
+]
 CANONICAL_SPLIT_SIZES = {"train": 146_572, "val": 36_644, "test": 10_000}
 K_SAMPLES = 3
 SOURCE_DATASETS = ("squad_v1", "hotpot_qa", "adversarial_qa")
@@ -47,8 +55,9 @@ def canonical_qids(split_path: str | Path, split: str = "test") -> list[str]:
     return [qid for qid, part in read_split(split_path).items() if part == split]
 
 
-def load_split(frame_path: str | Path, split: str, columns: Sequence[str] = EVAL_COLUMNS,
-               split_map: str | Path | None = None) -> pd.DataFrame:
+def load_split(
+    frame_path: str | Path, split: str, columns: Sequence[str] = EVAL_COLUMNS, split_map: str | Path | None = None
+) -> pd.DataFrame:
     """Rows of one split of a router frame in frame order (``split_map`` replaces the frame's split column first)."""
     wanted = list(dict.fromkeys(["qid", "split", *columns]))
     if split_map is None:
@@ -113,18 +122,24 @@ def frame_record(row: object, k: int = K_SAMPLES, eps: float = BENEFIT_EPS) -> d
     gold = parse_gold_answers(row.gold_answers)
     record: dict[str, object] = {"qid": row.qid}
     record.update(answer_features(samples, confidence))
-    record.update({
-        "dataset": row.dataset, "split": row.split,
-        "llm_f1": float(token_f1(final, gold)), "llm_em": float(exact_match(final, gold)),
-        "rag_f1": float(row.rag_f1), "rag_em": float(row.rag_em),
-        "text": serialize_observation(row.question, samples, confidence),
-    })
+    record.update(
+        {
+            "dataset": row.dataset,
+            "split": row.split,
+            "llm_f1": float(token_f1(final, gold)),
+            "llm_em": float(exact_match(final, gold)),
+            "rag_f1": float(row.rag_f1),
+            "rag_em": float(row.rag_em),
+            "text": serialize_observation(row.question, samples, confidence),
+        }
+    )
     record["y_benefit"] = int(record["rag_f1"] - record["llm_f1"] > eps)
     return record
 
 
-def build_router_frame(merged: pd.DataFrame, split: Mapping[str, str], k: int = K_SAMPLES,
-                       eps: float = BENEFIT_EPS) -> pd.DataFrame:
+def build_router_frame(
+    merged: pd.DataFrame, split: Mapping[str, str], k: int = K_SAMPLES, eps: float = BENEFIT_EPS
+) -> pd.DataFrame:
     """Router frame over the merged rows that belong to the split, in merged-table order."""
     rows = merged.assign(split=merged["qid"].astype(str).map(split))
     rows = rows[rows["split"].notna()].reset_index(drop=True)
@@ -141,8 +156,9 @@ def csv_roundtrip_floats(values: np.ndarray) -> np.ndarray:
     return pd.read_csv(io.StringIO(text))["v"].to_numpy()
 
 
-def rescore_retrieval_branch(frame: pd.DataFrame, rag_answers: Mapping[str, str], gold_answers: Mapping[str, object],
-                             eps: float = BENEFIT_EPS) -> pd.DataFrame:
+def rescore_retrieval_branch(
+    frame: pd.DataFrame, rag_answers: Mapping[str, str], gold_answers: Mapping[str, object], eps: float = BENEFIT_EPS
+) -> pd.DataFrame:
     """Copy of a frame whose retrieval branch is replaced by the answers of another retrieval protocol (Section 4.4,
     Appendices B.2 and H); the no-retrieval branch and the observation text are shared.
 
@@ -157,13 +173,16 @@ def rescore_retrieval_branch(frame: pd.DataFrame, rag_answers: Mapping[str, str]
     answers = [rag_answers[q] for q in qids]
     out = frame.copy()
     out["rag_f1"] = csv_roundtrip_floats(np.array([float(token_f1(a, g)) for a, g in zip(answers, golds, strict=True)]))
-    out["rag_em"] = csv_roundtrip_floats(np.array([float(exact_match(a, g)) for a, g in zip(answers, golds, strict=True)]))
+    out["rag_em"] = csv_roundtrip_floats(
+        np.array([float(exact_match(a, g)) for a, g in zip(answers, golds, strict=True)])
+    )
     out["y_benefit"] = (out["rag_f1"] - out["llm_f1"] > eps).astype(int)
     return out
 
 
-def document_disjoint_split(qids: pd.Series, source_documents: pd.Series, seed: int = 42,
-                            fractions: tuple[float, float] = (0.8, 0.9)) -> pd.DataFrame:
+def document_disjoint_split(
+    qids: pd.Series, source_documents: pd.Series, seed: int = 42, fractions: tuple[float, float] = (0.8, 0.9)
+) -> pd.DataFrame:
     """Document-disjoint split of Appendix E.2: qid -> train / val / test with every source document in exactly one
     split (8:1:1 over documents).
 
@@ -173,10 +192,12 @@ def document_disjoint_split(qids: pd.Series, source_documents: pd.Series, seed: 
     docs = pd.Series(source_documents).drop_duplicates().tolist()
     order = np.random.default_rng(seed).permutation(len(docs))
     cut_train, cut_val = int(len(docs) * fractions[0]), int(len(docs) * fractions[1])
-    role = {docs[d]: ("train" if rank < cut_train else "val" if rank < cut_val else "test")
-            for rank, d in enumerate(order)}
-    return pd.DataFrame({"qid": pd.Series(qids).astype(str).to_numpy(),
-                         "split": pd.Series(source_documents).map(role).to_numpy()})
+    role = {
+        docs[d]: ("train" if rank < cut_train else "val" if rank < cut_val else "test") for rank, d in enumerate(order)
+    }
+    return pd.DataFrame(
+        {"qid": pd.Series(qids).astype(str).to_numpy(), "split": pd.Series(source_documents).map(role).to_numpy()}
+    )
 
 
 def split_frame(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:

@@ -142,15 +142,15 @@ The example below uses fixed sample replies so it runs without calling a generat
 from benerag.router.predict import Observation, RouterPredictor, observation_messages
 
 question = "Who wrote the novel Middlemarch?"
-messages = observation_messages(question)                 # {"llm": [...]}: send K = 3 times with sampling
-samples = ["George Eliot", "George Eliot", "Mary Ann Evans"]   # your generator's three answers
+messages = observation_messages(question)  # {"llm": [...]}: send K = 3 times with sampling
+samples = ["George Eliot", "George Eliot", "Mary Ann Evans"]  # your generator's three answers
 conf_messages = observation_messages(question, samples[0])["conf"]
-confidence_reply = "0.9"                                    # your generator's reply to conf_messages
+confidence_reply = "0.9"  # your generator's reply to conf_messages
 
 router = RouterPredictor("outputs/released/checkpoints/benerag_s42.pt")
-obs = Observation.from_reply(question, samples, confidence_reply)   # unified parser of Appendix H.1
-score = router.scores([obs])[0]                             # b_theta(q), Eq. (5)
-retrieve = score > 0.57                                    # seed-42 decision, Eq. (6)
+obs = Observation.from_reply(question, samples, confidence_reply)  # unified parser of Appendix H.1
+score = router.scores([obs])[0]  # b_theta(q), Eq. (5)
+retrieve = score > 0.57  # seed-42 decision, Eq. (6)
 print(float(score), bool(retrieve))
 ```
 
@@ -236,6 +236,7 @@ See the [reproduction guide](docs/reproduction.md) for commands in dependency or
 ```bash
 python -m pytest -q        # CPU only, no network
 python -m ruff check .
+python -m ruff format --check .
 ```
 
 ## License

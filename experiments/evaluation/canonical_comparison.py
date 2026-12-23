@@ -40,11 +40,19 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--self-rag", nargs="*", default=[str(baselines_dir("selfrag", "selfrag_shard*.jsonl"))])
     ap.add_argument("--seakr", nargs="*", default=[str(baselines_dir("seakr", "seakr_probes_test.jsonl"))])
     ap.add_argument("--rowen", nargs="*", default=[str(baselines_dir("rowen", "rowen_shard*.jsonl"))])
-    ap.add_argument("--adaptive-rag", type=Path, default=baselines_dir("adaptive_rag", "adaptive_rag_selected"),
-                    help="score stem <stem>_val.csv / <stem>_test.csv")
+    ap.add_argument(
+        "--adaptive-rag",
+        type=Path,
+        default=baselines_dir("adaptive_rag", "adaptive_rag_selected"),
+        help="score stem <stem>_val.csv / <stem>_test.csv",
+    )
     ap.add_argument("--skr", type=Path, default=baselines_dir("skr", "skr"), help="score stem")
-    ap.add_argument("--info-need", type=Path, default=baselines_dir("info_need"),
-                    help="directory with gen_val.jsonl and gen_test.jsonl")
+    ap.add_argument(
+        "--info-need",
+        type=Path,
+        default=baselines_dir("info_need"),
+        help="directory with gen_val.jsonl and gen_test.jsonl",
+    )
     ap.add_argument("--out-dir", default=str(evaluation_dir()))
     return ap.parse_args()
 
@@ -52,39 +60,47 @@ def parse_args() -> argparse.Namespace:
 def report_lines(report: dict) -> list[str]:
     """Markdown tables of Table D.1, Table D.2 and the gains paragraph."""
     lines = ["## Pooled (Table D.1)", ""]
-    lines += markdown_table(["Method", "F1", "RR", "U_call", "tau"],
-                            [[m, r["f1"], r["rr"], r["u"], report["thresholds"].get(m)]
-                             for m, r in report["pooled"].items()])
+    lines += markdown_table(
+        ["Method", "F1", "RR", "U_call", "tau"],
+        [[m, r["f1"], r["rr"], r["u"], report["thresholds"].get(m)] for m, r in report["pooled"].items()],
+    )
     for ds, rows in report["per_dataset"].items():
         lines += ["", f"## {DATASET_LABELS[ds]} (Table D.2, Figure 3)", ""]
-        lines += markdown_table(["Method", "F1", "F1 95% CI", "RR", "U_call", "U_call 95% CI"],
-                                [[m, r["f1"], r["f1_ci"], r["rr"], r["u"], r["u_ci"]] for m, r in rows.items()])
+        lines += markdown_table(
+            ["Method", "F1", "F1 95% CI", "RR", "U_call", "U_call 95% CI"],
+            [[m, r["f1"], r["f1_ci"], r["rr"], r["u"], r["u_ci"]] for m, r in rows.items()],
+        )
     for scope, rows in report["gains"].items():
         lines += ["", f"## BeneRAG F1 gains ({scope})", ""]
-        lines += markdown_table(["Difference", "mean", "95% CI"], [[k, v["mean"], v["ci95"]] for k, v in rows.items()],
-                                signed=True)
+        lines += markdown_table(
+            ["Difference", "mean", "95% CI"], [[k, v["mean"], v["ci95"]] for k, v in rows.items()], signed=True
+        )
     return lines
 
 
 def main() -> None:
     args = parse_args()
     val, test = load_split(args.frame, "val"), load_split(args.frame, "test")
-    inputs = BaselineInputs(seakr=expand_paths(args.seakr), rowen=expand_paths(args.rowen),
-                            adaptive_rag=args.adaptive_rag if stem_exists(args.adaptive_rag) else None,
-                            skr=args.skr if stem_exists(args.skr) else None,
-                            self_rag=expand_paths(args.self_rag), merged_outputs=args.merged,
-                            info_need=args.info_need if (args.info_need / "gen_test.jsonl").exists() else None)
+    inputs = BaselineInputs(
+        seakr=expand_paths(args.seakr),
+        rowen=expand_paths(args.rowen),
+        adaptive_rag=args.adaptive_rag if stem_exists(args.adaptive_rag) else None,
+        skr=args.skr if stem_exists(args.skr) else None,
+        self_rag=expand_paths(args.self_rag),
+        merged_outputs=args.merged,
+        info_need=args.info_need if (args.info_need / "gen_test.jsonl").exists() else None,
+    )
     results = {**fixed_policies(test), **evaluate_baselines(inputs, val, test)}
     mismatch = [name for name, r in results.items() if r.extra.get("stored_decisions_match") is False]
     if mismatch:
         raise SystemExit(f"decisions of {mismatch} differ from their stored decisions")
     registry, stem = registry_from_args(args), run_stem("benerag")
-    benerag = reference_policy("benerag", registry.scores(stem, "val", val["qid"]),
-                               registry.scores(stem, "test", test["qid"]), val, test)
+    benerag = reference_policy(
+        "benerag", registry.scores(stem, "val", val["qid"]), registry.scores(stem, "test", test["qid"]), val, test
+    )
     report = comparison_report(results, benerag, test["dataset"].to_numpy())
     write_json(Path(args.out_dir) / "main_results_data.json", figure_data(report))
-    write_result(args.out_dir, "canonical_comparison", report, "Canonical comparison",
-                 report_lines(report))
+    write_result(args.out_dir, "canonical_comparison", report, "Canonical comparison", report_lines(report))
 
 
 if __name__ == "__main__":

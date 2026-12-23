@@ -43,22 +43,28 @@ class RepeatGenerator:
         self.tokenizer = load_tokenizer(self.spec)
         self.model = load_model(self.spec, device)
         set_deterministic()
-        common = {"eos_token_id": end_of_turn_ids(self.spec, self.tokenizer, self.model),
-                  "pad_token_id": self.tokenizer.pad_token_id}
+        common = {
+            "eos_token_id": end_of_turn_ids(self.spec, self.tokenizer, self.model),
+            "pad_token_id": self.tokenizer.pad_token_id,
+        }
         self.sampled = {**self.spec.decoding("llm", rp.K_SAMPLES).generate_kwargs(), **common}
         self.greedy = {**self.spec.decoding("conf").generate_kwargs(), **common}
 
     def prompts(self, job: str, questions: list[str], extra: list[object]) -> list[str]:
-        return [render_chat_prompt(self.tokenizer, *job_prompt(job, q, e), self.spec.chat_template_kwargs)
-                for q, e in zip(questions, extra, strict=True)]
+        return [
+            render_chat_prompt(self.tokenizer, *job_prompt(job, q, e), self.spec.chat_template_kwargs)
+            for q, e in zip(questions, extra, strict=True)
+        ]
 
     def batch(self, questions: list[str]) -> tuple[list[list[str]], list[str]]:
         """(samples per question, confidence reply per question)."""
-        texts = generate_texts(self.tokenizer, self.model, self.prompts("llm", questions, [None] * len(questions)),
-                               self.sampled)
+        texts = generate_texts(
+            self.tokenizer, self.model, self.prompts("llm", questions, [None] * len(questions)), self.sampled
+        )
         samples = split_samples(texts, len(questions), rp.K_SAMPLES)
-        replies = generate_texts(self.tokenizer, self.model,
-                                 self.prompts("conf", questions, [s[0] for s in samples]), self.greedy)
+        replies = generate_texts(
+            self.tokenizer, self.model, self.prompts("conf", questions, [s[0] for s in samples]), self.greedy
+        )
         return samples, replies
 
 
@@ -68,14 +74,21 @@ def run_pass(gen: RepeatGenerator, block: int, rep: int, qids: list[str], corpus
     torch.manual_seed(rp.pass_seed(block, rep))
     with out.open("a", encoding="utf-8") as stream:
         for start in range(0, len(qids), rp.BATCH_SIZE):
-            batch = qids[start:start + rp.BATCH_SIZE]
+            batch = qids[start : start + rp.BATCH_SIZE]
             samples, replies = gen.batch([corpus.at[q, "question"] for q in batch])
             for qid, s, reply in zip(batch, samples, replies, strict=True):
                 final = final_answer(s)
-                record = {"qid": qid, "block": block, "rep": rep, "samples": s, "conf_raw": reply.strip(),
-                          "conf": parse_first_token(reply), "final": final,
-                          "llm_f1": float(token_f1(final, parse_gold_answers(corpus.at[qid, "gold_answers"]))),
-                          "seed": rp.pass_seed(block, rep)}
+                record = {
+                    "qid": qid,
+                    "block": block,
+                    "rep": rep,
+                    "samples": s,
+                    "conf_raw": reply.strip(),
+                    "conf": parse_first_token(reply),
+                    "final": final,
+                    "llm_f1": float(token_f1(final, parse_gold_answers(corpus.at[qid, "gold_answers"]))),
+                    "seed": rp.pass_seed(block, rep),
+                }
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
@@ -102,8 +115,11 @@ def main() -> None:
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     test = read_table(args.frame, columns=["qid", "split", "dataset", "rag_f1"])
     test = test[test["split"].eq("test")].reset_index(drop=True)
-    corpus = pd.read_csv(args.merged, keep_default_na=False, usecols=["qid", "question", "gold_answers"],
-                         dtype={"qid": str}).drop_duplicates("qid").set_index("qid")
+    corpus = (
+        pd.read_csv(args.merged, keep_default_na=False, usecols=["qid", "question", "gold_answers"], dtype={"qid": str})
+        .drop_duplicates("qid")
+        .set_index("qid")
+    )
     base = rp.base_questions(test)
     plan = rp.block_plan(base, rp.extension_order(test["qid"], base))
     rag_f1 = dict(zip(test["qid"], test["rag_f1"], strict=True))
@@ -118,8 +134,15 @@ def main() -> None:
                 run_pass(gen, block, rep, qids, corpus, out)
         varying = rp.label_varying([r for r in iter_jsonl(out) if r["block"] == block], qids, rag_f1)
         cumulative += varying
-        log.append({"block": block, "questions": len(qids), "label_varying": varying,
-                    "cumulative_label_varying": cumulative, "stop": rp.should_stop(block, cumulative)})
+        log.append(
+            {
+                "block": block,
+                "questions": len(qids),
+                "label_varying": varying,
+                "cumulative_label_varying": cumulative,
+                "stop": rp.should_stop(block, cumulative),
+            }
+        )
         write_json(args.out_dir / "blocks.json", log)
         if rp.should_stop(block, cumulative):
             break

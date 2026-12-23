@@ -16,7 +16,11 @@ def dataset_rows(test: pd.DataFrame, decisions: np.ndarray) -> dict[str, dict[st
     rows = {}
     for ds in SOURCE_DATASETS:
         mask = (test["dataset"] == ds).to_numpy()
-        rows[DATASET_LABELS[ds]] = {"n": int(mask.sum()), "Always LLM": float(llm[mask].mean()),
-                                    "Always RAG": float(rag[mask].mean()), "BeneRAG": float(served[mask].mean()),
-                                    "RR": float(decisions[mask].mean())}
+        rows[DATASET_LABELS[ds]] = {
+            "n": int(mask.sum()),
+            "Always LLM": float(llm[mask].mean()),
+            "Always RAG": float(rag[mask].mean()),
+            "BeneRAG": float(served[mask].mean()),
+            "RR": float(decisions[mask].mean()),
+        }
     return rows

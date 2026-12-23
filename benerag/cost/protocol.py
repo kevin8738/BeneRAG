@@ -32,52 +32,67 @@ SELECTION_SEED = 42
 PROTOCOL = {
     "status": "fixed before any measurement on the evaluation questions",
     "questions": "500 SQuAD shared-corpus test questions (seeded permutation, fixed order) after a separate "
-                 "20-question warm-up run through every method of the repetition",
+    "20-question warm-up run through every method of the repetition",
     "hardware": "one GPU, single-stream execution (batch size 1, query concurrency 1); device, driver and library "
-                "details recorded in each run's settings.json",
+    "details recorded in each run's settings.json",
     "generator": "Qwen/Qwen3.5-9B, float16, loaded once per process; chat template with thinking disabled; explicit "
-                 "decoding (top-k 20 on sampled calls, repetition penalty 1.05, end-of-sequence <|im_end|> and "
-                 "<|endoftext|>)",
+    "decoding (top-k 20 on sampled calls, repetition penalty 1.05, end-of-sequence <|im_end|> and "
+    "<|endoftext|>)",
     "answer_branches": {
         "no_retrieval": "K=3 samples (T 0.8, top-p 0.95, max 64 new tokens) in one call with three returned "
-                        "sequences, seed 1000 + question index, normalized majority answer",
+        "sequences, seed 1000 + question index, normalized majority answer",
         # Appendix G.5: the 768-token context budget is packed with the Qwen2.5 tokenizer.
         "retrieval": "BM25 top-3 passages of the shared corpus packed to 768 Qwen2.5 tokens, canonical RAG prompt, "
-                     "greedy, max 64 new tokens",
+        "greedy, max 64 new tokens",
         "BeneRAG": "returns its own K=3 majority answer when skipping; confidence = greedy, max 8 new tokens, on "
-                   "sample 1",
+        "sample 1",
         "BeneRAG sequential": "three single-sample calls, seeded once before the first",
     },
-    "methods": ["always_llm", "always_rag", "qb", "benerag_par", "benerag_seq", "adaptive_rag", "skr", "seakr",
-                "rowen", "selfrag (separate pass, own generator)"],
+    "methods": [
+        "always_llm",
+        "always_rag",
+        "qb",
+        "benerag_par",
+        "benerag_seq",
+        "adaptive_rag",
+        "skr",
+        "seakr",
+        "rowen",
+        "selfrag (separate pass, own generator)",
+    ],
     "method_order": "per question, the method list rotated to start at position (question index mod M)",
     "timing": "per (question, method): torch.cuda.synchronize, time.perf_counter, the full pipeline from question "
-              "string to answer string, torch.cuda.synchronize, time.perf_counter; scoring outside the timed span",
-    "caches": "models and the BM25 index loaded once; no answer, retrieval or prefix reuse across questions or "
-              "methods",
+    "string to answer string, torch.cuda.synchronize, time.perf_counter; scoring outside the timed span",
+    "caches": "models and the BM25 index loaded once; no answer, retrieval or prefix reuse across questions or methods",
     "failures": "retried once; persistent failures stay in the denominator with F1 0",
     "repetitions": "repetition 1 runs all nine Qwen-based methods, repetitions 2 and 3 the seven methods other than "
-                   "SeaKR and Rowen-CL, then the Self-RAG pass; tables use repetition 1, repetitions 1-3 give the "
-                   "latency ranges",
+    "SeaKR and Rowen-CL, then the Self-RAG pass; tables use repetition 1, repetitions 1-3 give the "
+    "latency ranges",
     "tokens": "per call input = prompt tokens x returned sequences, output = generated tokens up to and including "
-              "the end-of-sequence token; C_tok = sum over calls of 0.25 x input + output; router encoder tokens "
-              "recorded separately",
+    "the end-of-sequence token; C_tok = sum over calls of 0.25 x input + output; router encoder tokens "
+    "recorded separately",
     "analysis": "F1 / EM from the executed answers; paired question bootstrap (B 10,000, seed 42) of parallel "
-                "BeneRAG minus each other method for F1, latency and C_tok on repetition 1",
+    "BeneRAG minus each other method for F1, latency and C_tok on repetition 1",
 }
 
 
-def permuted_split(frame: pd.DataFrame, n_measured: int, n_warmup: int,
-                   seed: int = SELECTION_SEED) -> tuple[pd.DataFrame, pd.DataFrame]:
+def permuted_split(
+    frame: pd.DataFrame, n_measured: int, n_warmup: int, seed: int = SELECTION_SEED
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Measured and warm-up rows: the first ``n_measured`` and the next ``n_warmup`` of a seeded permutation."""
     order = np.random.default_rng(seed).permutation(len(frame))
     measured = frame.iloc[order[:n_measured]].reset_index(drop=True)
-    warmup = frame.iloc[order[n_measured:n_measured + n_warmup]].reset_index(drop=True)
+    warmup = frame.iloc[order[n_measured : n_measured + n_warmup]].reset_index(drop=True)
     return measured, warmup
 
 
-def select_test_questions(source: pd.DataFrame, canonical_test: Collection[str], shared_test: Collection[str],
-                          n_measured: int = N_MEASURED, n_warmup: int = N_WARMUP) -> tuple[pd.DataFrame, pd.DataFrame]:
+def select_test_questions(
+    source: pd.DataFrame,
+    canonical_test: Collection[str],
+    shared_test: Collection[str],
+    n_measured: int = N_MEASURED,
+    n_warmup: int = N_WARMUP,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Benchmark questions from the source rows (``qid``, ``question``, ``gold_answers``, in source order).
 
     The 500 measured questions are a subset of the 4,418-question SQuAD shared-corpus test set (Appendix G.5).
@@ -89,9 +104,13 @@ def select_test_questions(source: pd.DataFrame, canonical_test: Collection[str],
     return permuted_split(frame, n_measured, n_warmup)
 
 
-def select_validation_questions(source: pd.DataFrame, canonical_val: Collection[str], shared_val: Collection[str],
-                                n_measured: int = N_VALIDATION_MEASURED,
-                                n_warmup: int = N_WARMUP) -> tuple[pd.DataFrame, pd.DataFrame]:
+def select_validation_questions(
+    source: pd.DataFrame,
+    canonical_val: Collection[str],
+    shared_val: Collection[str],
+    n_measured: int = N_VALIDATION_MEASURED,
+    n_warmup: int = N_WARMUP,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Smoke-test questions: shared-corpus validation questions sorted by qid, then permuted."""
     indexed = source.drop_duplicates("qid").set_index("qid")
     frame = indexed.loc[sorted(set(canonical_val) & set(shared_val))].reset_index()

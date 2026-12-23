@@ -34,12 +34,15 @@ def main() -> None:
     qids = canonical_qids(args.split)
     rows = source_rows(args.branch_outputs, args.frame, qids, ["qid", "dataset", "llm_f1", "rag_f1"])
     use = read_scores(args.scores, qids, args.score_column) > args.tau
-    stats = failure_map_stats(rows.agreement, rows.conf, use, rows.llm_f1.to_numpy(float),
-                              rows.rag_f1.to_numpy(float), rows.dataset)
+    stats = failure_map_stats(
+        rows.agreement, rows.conf, use, rows.llm_f1.to_numpy(float), rows.rag_f1.to_numpy(float), rows.dataset
+    )
     write_json(args.out, {**stats, "tau": args.tau})
-    print(f"harmful {stats['harmful']}, missed {stats['missed']}; unanimous & conf >= .75: "
-          f"{stats['unanimous_high_share']:.2f}% of questions, missed rate {stats['unanimous_high_miss']:.2f}% -> "
-          f"{args.out}")
+    print(
+        f"harmful {stats['harmful']}, missed {stats['missed']}; unanimous & conf >= .75: "
+        f"{stats['unanimous_high_share']:.2f}% of questions, missed rate {stats['unanimous_high_miss']:.2f}% -> "
+        f"{args.out}"
+    )
 
 
 if __name__ == "__main__":

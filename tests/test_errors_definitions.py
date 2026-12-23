@@ -58,9 +58,10 @@ def test_paired_cis_equal_one_bootstrap_per_vector():
     for name, v in (("x", x), ("y", y)):
         draws = np.random.default_rng(42)
         boots = np.concatenate([v[draws.integers(0, 50, size=(200, 50))].mean(axis=1) for _ in range(2)])
-        assert out[name] == {"diff": round(float(v.mean()), 4),
-                             "ci95": [round(float(np.percentile(boots, 2.5)), 4),
-                                      round(float(np.percentile(boots, 97.5)), 4)]}
+        assert out[name] == {
+            "diff": round(float(v.mean()), 4),
+            "ci95": [round(float(np.percentile(boots, 2.5)), 4), round(float(np.percentile(boots, 97.5)), 4)],
+        }
 
 
 def test_stratum_sensitivity_unit_factor_is_the_plain_difference():
@@ -89,9 +90,13 @@ def test_failure_map_counts_and_shares():
 
 
 def test_sample_error_cases_caps_each_cell():
-    cases = pd.DataFrame({"qid": [f"q{i:02d}" for i in range(40)],
-                          "dataset": ["a", "b"] * 20,
-                          "error_router": ["harmful", "missed", "", "missed"] * 10})
+    cases = pd.DataFrame(
+        {
+            "qid": [f"q{i:02d}" for i in range(40)],
+            "dataset": ["a", "b"] * 20,
+            "error_router": ["harmful", "missed", "", "missed"] * 10,
+        }
+    )
     sample = sample_error_cases(cases, per_cell=3)
     assert sample.groupby(["error_router", "dataset"]).size().max() <= 3
     assert set(sample.error_router) <= {"harmful", "missed"}
@@ -99,21 +104,39 @@ def test_sample_error_cases_caps_each_cell():
 
 
 def test_sufficiency_agreement_counts():
-    cases = pd.DataFrame({"qid": ["a", "b", "c", "d"], "error_router": ["harmful", "missed", "missed", ""],
-                          "ctx_has_gold": [True, False, True, True]})
-    labels = {"a": ("harmful_invocation", "sufficient"), "b": ("missed_benefit", "insufficient"),
-              "c": ("missed_benefit", "partial")}
+    cases = pd.DataFrame(
+        {
+            "qid": ["a", "b", "c", "d"],
+            "error_router": ["harmful", "missed", "missed", ""],
+            "ctx_has_gold": [True, False, True, True],
+        }
+    )
+    labels = {
+        "a": ("harmful_invocation", "sufficient"),
+        "b": ("missed_benefit", "insufficient"),
+        "c": ("missed_benefit", "partial"),
+    }
     out = sufficiency_agreement(cases, labels)
     assert out["n_errors"] == 3 and out["agreement_gold_vs_sufficient"] == round(2 / 3, 4)
     assert out["missed"]["table"]["alias present"]["partial"] == 1
 
 
 def test_demo_cases_prefer_the_listed_question():
-    frame = pd.DataFrame({
-        "qid": ["x1", "x2"], "dataset": ["hotpot_qa", "hotpot_qa"], "question": ["q1", "q2"],
-        "gold_answers": [json.dumps(["Agra"]), json.dumps(["Rome"])],
-        "llm_answers": [str(["Agra"] * 5), str(["Rome"] * 5)], "rag_answer": ["Delhi", "Milan"],
-        "y0": [1.0, 1.0], "y1": [0.0, 0.0], "agreement": [1.0, 1.0], "conf": [1.0, 0.9], "score": [0.2, 0.3]})
+    frame = pd.DataFrame(
+        {
+            "qid": ["x1", "x2"],
+            "dataset": ["hotpot_qa", "hotpot_qa"],
+            "question": ["q1", "q2"],
+            "gold_answers": [json.dumps(["Agra"]), json.dumps(["Rome"])],
+            "llm_answers": [str(["Agra"] * 5), str(["Rome"] * 5)],
+            "rag_answer": ["Delhi", "Milan"],
+            "y0": [1.0, 1.0],
+            "y1": [0.0, 0.0],
+            "agreement": [1.0, 1.0],
+            "conf": [1.0, 0.9],
+            "score": [0.2, 0.3],
+        }
+    )
     cases = select_demo_cases(frame, 0.5, {"correct_skip": ("x2", "hotpot_qa"), "harmful_invocation": ("x1", "squad")})
     assert cases["correct_skip"]["qid"] == "x2" and cases["correct_skip"]["rule"] == "preferred qid kept"
     assert "qid" not in cases["harmful_invocation"]

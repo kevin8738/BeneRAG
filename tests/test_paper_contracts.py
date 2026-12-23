@@ -42,10 +42,15 @@ def test_paper_reference_settings_and_order(tmp_path):
 def test_table_renderers_preserve_paper_conventions(tmp_path):
     header = ["Router", "RR"]
     assert markdown_table(header, [["A", None], ["B", 0.125]]) == [
-        "| Router | RR |", "|---|---|", "| A | - |", "| B | 0.1250 |"
+        "| Router | RR |",
+        "|---|---|",
+        "| A | - |",
+        "| B | 0.1250 |",
     ]
     assert protocol_report.table(header, [["A", protocol_report.num(None)]]) == [
-        "| Router | RR |", "|---|---|", "| A |  |"
+        "| Router | RR |",
+        "|---|---|",
+        "| A |  |",
     ]
     lines = transfer_report.table(header, [["A", transfer_report.half_up(0.5485)]])
     assert lines == ["| Router | RR |", "| --- | ---: |", "| A | 0.549 |"]

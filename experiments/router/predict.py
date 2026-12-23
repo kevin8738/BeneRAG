@@ -33,8 +33,11 @@ def observation(record: dict) -> Observation:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ckpt", type=Path, required=True)
-    parser.add_argument("--text-variant", choices=sorted(TEXT_VARIANTS),
-                        help="override checkpoint input fields (use question for renamed legacy Q-B / Q-C)")
+    parser.add_argument(
+        "--text-variant",
+        choices=sorted(TEXT_VARIANTS),
+        help="override checkpoint input fields (use question for renamed legacy Q-B / Q-C)",
+    )
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--tau", type=float, default=SOURCE_TAU, help="decision threshold (seed-42 BeneRAG: 0.57)")
@@ -43,8 +46,10 @@ def main() -> None:
     records = list(iter_jsonl(args.input))
     router = RouterPredictor(args.ckpt, device=args.device, text_variant=args.text_variant)
     scores = router.scores([observation(r) for r in records])
-    write_jsonl(args.out, ({**r, "score": float(s), "retrieve": bool(s > args.tau)}
-                           for r, s in zip(records, scores, strict=True)))
+    write_jsonl(
+        args.out,
+        ({**r, "score": float(s), "retrieve": bool(s > args.tau)} for r, s in zip(records, scores, strict=True)),
+    )
     print(f"{len(records)} questions, {int((scores > args.tau).sum())} routed to retrieval at tau = {args.tau}")
 
 

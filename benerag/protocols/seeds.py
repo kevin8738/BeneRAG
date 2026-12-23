@@ -21,8 +21,9 @@ from benerag.stats import bootstrap_means, mean_sd, percentile_ci, seed_bootstra
 BUDGET_LABELS = tuple(budget_label(b) for b in BUDGETS)
 
 
-def own_threshold_policies(sources: Mapping[str, Mapping[int, ScoreSource]], val: SplitOutcomes,
-                           test: SplitOutcomes) -> dict[str, dict[int, Policy]]:
+def own_threshold_policies(
+    sources: Mapping[str, Mapping[int, ScoreSource]], val: SplitOutcomes, test: SplitOutcomes
+) -> dict[str, dict[int, Policy]]:
     """Each estimator's policy per seed at its own validation threshold."""
     out: dict[str, dict[int, Policy]] = {}
     for name, runs in sources.items():
@@ -33,14 +34,16 @@ def own_threshold_policies(sources: Mapping[str, Mapping[int, ScoreSource]], val
     return out
 
 
-def budget_served_by_seed(policies: Mapping[str, Mapping[int, Policy]], test: SplitOutcomes
-                          ) -> dict[str, dict[int, dict[str, np.ndarray]]]:
+def budget_served_by_seed(
+    policies: Mapping[str, Mapping[int, Policy]], test: SplitOutcomes
+) -> dict[str, dict[int, dict[str, np.ndarray]]]:
     """Per-question served F1 at each exact budget, per estimator and seed."""
     return {name: {seed: budget_served(p, test) for seed, p in runs.items()} for name, runs in policies.items()}
 
 
-def budget_aggregate(served: Mapping[str, Mapping[int, Mapping[str, np.ndarray]]], reference: str,
-                     seeds: Sequence[int] = SEEDS) -> dict[str, dict[str, object]]:
+def budget_aggregate(
+    served: Mapping[str, Mapping[int, Mapping[str, np.ndarray]]], reference: str, seeds: Sequence[int] = SEEDS
+) -> dict[str, dict[str, object]]:
     """Table G.1: budget F1 mean / SD per estimator and seed-paired differences to ``reference``."""
     out: dict[str, dict[str, object]] = {}
     for budget in BUDGET_LABELS:
@@ -51,13 +54,18 @@ def budget_aggregate(served: Mapping[str, Mapping[int, Mapping[str, np.ndarray]]
         for name in (n for n in served if n != reference):
             diffs = f1[name] - f1[reference]
             mean, sd = mean_sd(diffs)
-            out[f"{name} - {reference} {budget}"] = {"mean": mean, "sd": sd, "p": seed_ttest(diffs)[1],
-                                                       "wins": int((diffs > 0).sum())}
+            out[f"{name} - {reference} {budget}"] = {
+                "mean": mean,
+                "sd": sd,
+                "p": seed_ttest(diffs)[1],
+                "wins": int((diffs > 0).sum()),
+            }
     return out
 
 
-def own_threshold_aggregate(policies: Mapping[str, Mapping[int, Policy]], test: SplitOutcomes, reference: str,
-                            seeds: Sequence[int] = SEEDS) -> dict[str, dict[str, float]]:
+def own_threshold_aggregate(
+    policies: Mapping[str, Mapping[int, Policy]], test: SplitOutcomes, reference: str, seeds: Sequence[int] = SEEDS
+) -> dict[str, dict[str, float]]:
     """Own-threshold F1 / RR over seeds, the gap to Always RAG and seed-paired differences to ``reference``
     (the own-threshold comparisons of Appendix G.4)."""
     rag = float(test.rag.mean())
@@ -65,26 +73,44 @@ def own_threshold_aggregate(policies: Mapping[str, Mapping[int, Policy]], test: 
     out: dict[str, dict[str, float]] = {}
     for name, values in f1.items():
         mean, sd = mean_sd(values)
-        out[name] = {"F1_mean": mean, "F1_sd": sd, "minus_AlwaysRAG_mean": mean - rag,
-                     "RR_mean": float(np.mean([policies[name][s].metrics()["RR"] for s in seeds]))}
+        out[name] = {
+            "F1_mean": mean,
+            "F1_sd": sd,
+            "minus_AlwaysRAG_mean": mean - rag,
+            "RR_mean": float(np.mean([policies[name][s].metrics()["RR"] for s in seeds])),
+        }
     for name in (n for n in policies if n != reference):
         diffs = f1[name] - f1[reference]
         mean, sd = mean_sd(diffs)
-        out[f"{name} - {reference}"] = {"mean": mean, "sd": sd, "p": seed_ttest(diffs)[1],
-                                        "wins": int((diffs > 0).sum())}
+        out[f"{name} - {reference}"] = {
+            "mean": mean,
+            "sd": sd,
+            "p": seed_ttest(diffs)[1],
+            "wins": int((diffs > 0).sum()),
+        }
     return out
 
 
 def _across_seeds(gains: np.ndarray, replicates: np.ndarray) -> dict[str, object]:
     mean, sd = mean_sd(gains)
     per_seed_ci = [percentile_ci(replicates[:, j]) for j in range(replicates.shape[1])]
-    return {"mean": mean, "sd": sd, "p_two_sided": seed_ttest(gains)[1], "n_positive": int((gains > 0).sum()),
-            "n_ci_includes_0": int(sum(lo <= 0 <= hi for lo, hi in per_seed_ci)),
-            "pooled_ci95": percentile_ci(replicates.mean(axis=1))}
+    return {
+        "mean": mean,
+        "sd": sd,
+        "p_two_sided": seed_ttest(gains)[1],
+        "n_positive": int((gains > 0).sum()),
+        "n_ci_includes_0": int(sum(lo <= 0 <= hi for lo, hi in per_seed_ci)),
+        "pooled_ci95": percentile_ci(replicates.mean(axis=1)),
+    }
 
 
-def own_threshold_seed_cis(policies: Mapping[str, Mapping[int, Policy]], test: SplitOutcomes, name: str,
-                           reference: str, seeds: Sequence[int] = SEEDS) -> dict[str, dict[str, object]]:
+def own_threshold_seed_cis(
+    policies: Mapping[str, Mapping[int, Policy]],
+    test: SplitOutcomes,
+    name: str,
+    reference: str,
+    seeds: Sequence[int] = SEEDS,
+) -> dict[str, dict[str, object]]:
     """``name`` minus ``reference`` and minus Always RAG at own thresholds (Appendix G.4): seed statistics and CIs.
 
     Both comparisons and all seeds are bootstrapped together (bootstrap-count reducer); the pooled interval is the
@@ -103,8 +129,12 @@ def own_threshold_seed_cis(policies: Mapping[str, Mapping[int, Policy]], test: S
     return out
 
 
-def budget_seed_summary(served: Mapping[str, Mapping[int, Mapping[str, np.ndarray]]], name: str, reference: str,
-                        seeds: Sequence[int] = SEEDS) -> dict[str, dict[str, object]]:
+def budget_seed_summary(
+    served: Mapping[str, Mapping[int, Mapping[str, np.ndarray]]],
+    name: str,
+    reference: str,
+    seeds: Sequence[int] = SEEDS,
+) -> dict[str, dict[str, object]]:
     """Seed-matched exact-budget differences ``name`` minus ``reference`` (Appendix G.4): the mean over seeds of the
     per-question differences and the pooled question-bootstrap CI of their seed mean (chunks of 500 questions)."""
     out = {}

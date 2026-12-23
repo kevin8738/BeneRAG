@@ -60,7 +60,8 @@ class BreakEven:
         return (self.cost_policy - self.cost_rag) / (1 - self.rr) if self.rr < 1 else None
 
 
-def offline_supervision_cost(n_train: int, c: ComponentMeans, k: int = K_OBSERVATION,
-                             input_weight: float = INPUT_WEIGHT) -> float:
+def offline_supervision_cost(
+    n_train: int, c: ComponentMeans, k: int = K_OBSERVATION, input_weight: float = INPUT_WEIGHT
+) -> float:
     """Offline supervision cost of Appendix G.5: branch generation for ``n_train`` questions, n_train x (H + G)."""
     return n_train * (observation_cost(c, k, input_weight) + rag_generation_cost(c, input_weight))

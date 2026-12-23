@@ -64,10 +64,13 @@ class PromptStyle:
 
 
 PROMPT_STYLES = {
-    "aligned": PromptStyle(f"{NO_RETRIEVAL_SYSTEM}\nQuestion: {{question}}\nAnswer:",
-                           f"{RAG_SYSTEM}\nQuestion: {{question}}\nAnswer:"),
-    "short_answer": PromptStyle(f"{SHORT_ANSWER_NO_RETRIEVAL}\nQuestion: {{question}}\nShort answer:",
-                                f"{SHORT_ANSWER_RETRIEVAL}\nQuestion: {{question}}\nAnswer:"),
+    "aligned": PromptStyle(
+        f"{NO_RETRIEVAL_SYSTEM}\nQuestion: {{question}}\nAnswer:", f"{RAG_SYSTEM}\nQuestion: {{question}}\nAnswer:"
+    ),
+    "short_answer": PromptStyle(
+        f"{SHORT_ANSWER_NO_RETRIEVAL}\nQuestion: {{question}}\nShort answer:",
+        f"{SHORT_ANSWER_RETRIEVAL}\nQuestion: {{question}}\nAnswer:",
+    ),
 }
 
 
@@ -80,8 +83,10 @@ def prompt(style: str, question: str) -> str:
 def prompt_with_passage(style: str, question: str, passage: str) -> str:
     """Prompt with a retrieved passage after the retrieval token (passage cut at 1,200 characters)."""
     instruction = PROMPT_STYLES[style].retrieval.format(question=question)
-    return (f"### Instruction:\n{instruction}\n\n### Response:\n"
-            f"{REFLECTION_TOKENS['retrieve']}<paragraph>{passage[:PASSAGE_CHAR_LIMIT]}</paragraph>")
+    return (
+        f"### Instruction:\n{instruction}\n\n### Response:\n"
+        f"{REFLECTION_TOKENS['retrieve']}<paragraph>{passage[:PASSAGE_CHAR_LIMIT]}</paragraph>"
+    )
 
 
 def clean_generation(text: str) -> str:
@@ -112,7 +117,10 @@ class SelfRAGEngine:
         self.device = torch.device(device)
         self.tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
         self.model = AutoModelForCausalLM.from_pretrained(
-            MODEL_NAME, revision=MODEL_REVISION, use_safetensors=False, weights_only=True,
+            MODEL_NAME,
+            revision=MODEL_REVISION,
+            use_safetensors=False,
+            weights_only=True,
             dtype=torch.float16 if self.device.type == "cuda" else torch.float32,
         ).to(self.device)
         if getattr(self.model, "generation_config", None) is not None:
@@ -144,8 +152,8 @@ class SelfRAGEngine:
         full = torch.cat([input_ids, target], dim=1)
         start = input_ids.shape[1]
         with torch.no_grad():
-            logits = self.model(full).logits[0, start - 1:start - 1 + len(ids)]
-        logps = torch.log_softmax(logits, dim=-1).gather(1, full[0, start:start + len(ids)][:, None]).squeeze(1)
+            logits = self.model(full).logits[0, start - 1 : start - 1 + len(ids)]
+        logps = torch.log_softmax(logits, dim=-1).gather(1, full[0, start : start + len(ids)][:, None]).squeeze(1)
         return logps.mean().exp().item()
 
     def retrieve_score(self, question: str) -> float:
@@ -175,9 +183,10 @@ class SelfRAGEngine:
         text = prompt_with_passage(self.style, question, passage) if passage else prompt(self.style, question)
         encoded = self.tokenizer(text, return_tensors="pt").to(self.device)
         with self.torch.no_grad():
-            output = self.model.generate(**encoded, do_sample=False, max_new_tokens=max_new_tokens,
-                                         pad_token_id=self.tokenizer.eos_token_id)
-        raw = self.tokenizer.decode(output[0][encoded["input_ids"].shape[1]:], skip_special_tokens=True)
+            output = self.model.generate(
+                **encoded, do_sample=False, max_new_tokens=max_new_tokens, pad_token_id=self.tokenizer.eos_token_id
+            )
+        raw = self.tokenizer.decode(output[0][encoded["input_ids"].shape[1] :], skip_special_tokens=True)
         return clean_generation(raw)
 
 
@@ -211,8 +220,9 @@ def own_answer_f1(prediction: object, gold: Sequence[object]) -> float:
     for ref in gold:
         ref_tokens = normalize_answer(ref).split()
         common = sum((Counter(pred) & Counter(ref_tokens)).values())
-        best.append(1.0 if not pred and not ref_tokens else 0.0 if not common else
-                    2.0 * common / (len(pred) + len(ref_tokens)))
+        best.append(
+            1.0 if not pred and not ref_tokens else 0.0 if not common else 2.0 * common / (len(pred) + len(ref_tokens))
+        )
     return max(best, default=0.0)
 
 

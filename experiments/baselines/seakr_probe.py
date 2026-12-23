@@ -86,8 +86,9 @@ def generate(args: argparse.Namespace) -> None:
             if args.limit and probed >= args.limit:
                 return
             result = probe.run(str(row.question), SEED_BASE + int(row.idx))
-            append_records(part_path(args, shard),
-                           [seakr.probe_record(row.qid, row.idx, row.dataset, result, shard, args.worker)])
+            append_records(
+                part_path(args, shard), [seakr.probe_record(row.qid, row.idx, row.dataset, result, shard, args.worker)]
+            )
             probed += 1
         print(f"shard {shard:02d}: {len(todo)} probes ({(time.time() - start) / max(probed, 1):.2f} s/question)")
 
@@ -99,11 +100,18 @@ def merge(args: argparse.Namespace) -> None:
     merged, duplicates = seakr.merge_probe_records(by_file, questions["qid"].tolist(), args.allow_identical_duplicates)
     out = write_jsonl(args.out_dir / "seakr_probes_test.jsonl", merged)
     u = np.array([r["base_uncertainty"] for r in merged])
-    write_json(args.out_dir / "seakr_merge_manifest.json",
-               {"n": len(merged), "duplicates_dropped": duplicates, "files": {p.name: sha256_file(p) for p in files},
-                "merged_sha256": sha256_file(out), "delta": seakr.UNCERTAINTY_DELTA,
-                "rr_at_delta": float((u > seakr.UNCERTAINTY_DELTA).mean()),
-                "rows_by_worker": pd.Series([r["worker"] for r in merged]).value_counts().to_dict()})
+    write_json(
+        args.out_dir / "seakr_merge_manifest.json",
+        {
+            "n": len(merged),
+            "duplicates_dropped": duplicates,
+            "files": {p.name: sha256_file(p) for p in files},
+            "merged_sha256": sha256_file(out),
+            "delta": seakr.UNCERTAINTY_DELTA,
+            "rr_at_delta": float((u > seakr.UNCERTAINTY_DELTA).mean()),
+            "rows_by_worker": pd.Series([r["worker"] for r in merged]).value_counts().to_dict(),
+        },
+    )
     print(f"merged {len(merged)} probes -> {out}")
 
 

@@ -52,18 +52,26 @@ class AdaptationConfig:
 ADAPTATION_CONFIGS: dict[str, AdaptationConfig] = {
     # Table 21, Appendix H.5 text and the Section 4.4 distractor-free sentence.
     "clean": AdaptationConfig(
-        retrained=("BeneRAG",), recalibrated=True,
-        operating_points=("BeneRAG recalibrated", "BeneRAG retrained")),
+        retrained=("BeneRAG",), recalibrated=True, operating_points=("BeneRAG recalibrated", "BeneRAG retrained")
+    ),
     # Table 3, Appendix H.3, the seed-42 paragraph of Appendix G.4 and the Section 4.4 shared-corpus paragraphs.
     "shared_corpus": AdaptationConfig(
-        retrained=("BeneRAG", "F-B", "Q-B", "F-C"), recalibrated=True,
-        operating_points=("BeneRAG retrained",), pairs=(("BeneRAG retrained", "F-C retrained"),)),
+        retrained=("BeneRAG", "F-B", "Q-B", "F-C"),
+        recalibrated=True,
+        operating_points=("BeneRAG retrained",),
+        pairs=(("BeneRAG retrained", "F-C retrained"),),
+    ),
     # Tables H.4 and H.5, Appendix H.8 text and the Section 4.4 BGE paragraph.
     "bge_pool": AdaptationConfig(
-        retrained=("BeneRAG",), recalibrated=False, common=("F-C",),
-        operating_points=("BeneRAG frozen", "BeneRAG retrained"), pairs=(("BeneRAG retrained", "common F-C"),),
+        retrained=("BeneRAG",),
+        recalibrated=False,
+        common=("F-C",),
+        operating_points=("BeneRAG frozen", "BeneRAG retrained"),
+        pairs=(("BeneRAG retrained", "common F-C"),),
         budgets=("common F-C", "BeneRAG frozen", "BeneRAG retrained"),
-        budget_pairs=(("BeneRAG retrained", "common F-C"),), rate_matched={"BeneRAG": "BeneRAG"}),
+        budget_pairs=(("BeneRAG retrained", "common F-C"),),
+        rate_matched={"BeneRAG": "BeneRAG"},
+    ),
 }
 
 
@@ -75,11 +83,22 @@ def evaluate_adaptation(frame: pd.DataFrame, routers: RouterSet, config: Adaptat
     matched = rate_matched_policies(policies, config.rate_matched, test)
     rows = fixed_rows(test) + [policy_row(p, test) for p in policies.values()]
     for label, (retrained, policy) in matched.items():
-        rows.append({"row": label, "kind": policy.kind, **policy.metrics(),
-                     "retrained_minus_this": paired_ci(policies[retrained].served - policy.served)})
-    return {"n_val": len(val.qids), "n_test": len(test.qids), "rows": rows,
-            "budgets": budget_f1({k: policies[k] for k in config.budgets if k in policies}, test),
-            "pairs": pair_differences(policies, config.pairs),
-            "budget_differences": budget_differences(policies, config.budget_pairs, test),
-            "operating_points": {label: operating_point_cis(policies[label], test)
-                                 for label in config.operating_points if label in policies}}
+        rows.append(
+            {
+                "row": label,
+                "kind": policy.kind,
+                **policy.metrics(),
+                "retrained_minus_this": paired_ci(policies[retrained].served - policy.served),
+            }
+        )
+    return {
+        "n_val": len(val.qids),
+        "n_test": len(test.qids),
+        "rows": rows,
+        "budgets": budget_f1({k: policies[k] for k in config.budgets if k in policies}, test),
+        "pairs": pair_differences(policies, config.pairs),
+        "budget_differences": budget_differences(policies, config.budget_pairs, test),
+        "operating_points": {
+            label: operating_point_cis(policies[label], test) for label in config.operating_points if label in policies
+        },
+    }

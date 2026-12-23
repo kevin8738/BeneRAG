@@ -32,9 +32,7 @@ PARAPHRASE_TOP_P = 0.95
 MAX_NEW_TOKENS = {"paraphrase": 220, "translate": 260, "answer": 64, "judge": 4}
 
 PARAPHRASE_TEMPLATE = "For the question [{question}], provide {k} semantically equivalent questions."
-TRANSLATE_TEMPLATE = (
-    "Translate the following sentences into Chinese. Only respond with the translated sentences, one per line.\n{sentences}"
-)
+TRANSLATE_TEMPLATE = "Translate the following sentences into Chinese. Only respond with the translated sentences, one per line.\n{sentences}"
 JUDGE_TEMPLATE = (
     "Your task is to determine if the content and meaning of A and B are equivalent in the context of answering Q. "
     "Respond with a binary classification. If A and B are equivalent, output 'True.', otherwise output 'False.'\n"
@@ -119,27 +117,32 @@ class RowenGenerator:
     def settings(self, do_sample: bool, max_new_tokens: int) -> dict[str, Any]:
         """Decoding settings of one stage."""
         if do_sample:
-            return qwen.sampled_kwargs(self.tokenizer, self.eos_ids, max_new_tokens, PARAPHRASE_TEMPERATURE,
-                                       PARAPHRASE_TOP_P)
+            return qwen.sampled_kwargs(
+                self.tokenizer, self.eos_ids, max_new_tokens, PARAPHRASE_TEMPERATURE, PARAPHRASE_TOP_P
+            )
         return qwen.greedy_kwargs(self.tokenizer, self.eos_ids, max_new_tokens)
 
-    def batch(self, messages: Sequence[Messages], *, do_sample: bool,
-              max_new_tokens: int) -> tuple[list[str], list[int], list[int], list[bool]]:
+    def batch(
+        self, messages: Sequence[Messages], *, do_sample: bool, max_new_tokens: int
+    ) -> tuple[list[str], list[int], list[int], list[bool]]:
         """Texts, prompt token counts, generated token counts (incl. the stop token) and cap hits."""
-        parts = [self._call(messages[i:i + MAX_SEQUENCES], self.settings(do_sample, max_new_tokens), max_new_tokens)
-                 for i in range(0, len(messages), MAX_SEQUENCES)]
+        parts = [
+            self._call(messages[i : i + MAX_SEQUENCES], self.settings(do_sample, max_new_tokens), max_new_tokens)
+            for i in range(0, len(messages), MAX_SEQUENCES)
+        ]
         texts, n_in, n_out, capped = ([x for part in parts for x in part[j]] for j in range(4))
         return texts, n_in, n_out, capped
 
-    def _call(self, messages: Sequence[Messages], kwargs: dict[str, Any],
-              max_new_tokens: int) -> tuple[list[str], list[int], list[int], list[bool]]:
+    def _call(
+        self, messages: Sequence[Messages], kwargs: dict[str, Any], max_new_tokens: int
+    ) -> tuple[list[str], list[int], list[int], list[bool]]:
         import torch
 
         prompts = [qwen.render_chat(self.tokenizer, m) for m in messages]
         encoded = self.tokenizer(prompts, return_tensors="pt", padding=True).to(self.model.device)
         with torch.no_grad():
             output = self.model.generate(**encoded, **kwargs)
-        generated = output[:, encoded["input_ids"].shape[1]:]
+        generated = output[:, encoded["input_ids"].shape[1] :]
         texts = [t.strip() for t in self.tokenizer.batch_decode(generated, skip_special_tokens=True)]
         n_out, capped = count_generated(generated, self.eos_ids, max_new_tokens)
         return texts, [int(x) for x in encoded["attention_mask"].sum(dim=1).tolist()], n_out, capped
@@ -153,14 +156,16 @@ def count_generated(generated: Any, eos_ids: Sequence[int], max_new_tokens: int)
     for token in eos_ids:
         is_eos |= generated == token
     has_eos = is_eos.any(dim=1)
-    first = torch.where(has_eos, is_eos.float().argmax(dim=1) + 1,
-                        torch.full_like(has_eos, generated.shape[1], dtype=torch.long))
+    first = torch.where(
+        has_eos, is_eos.float().argmax(dim=1) + 1, torch.full_like(has_eos, generated.shape[1], dtype=torch.long)
+    )
     capped = ~has_eos & (first >= max_new_tokens)
     return [int(x) for x in first.tolist()], [bool(x) for x in capped.tolist()]
 
 
-def _stage(generator: RowenGenerator, messages: Sequence[Messages], stage: str,
-           do_sample: bool = False) -> tuple[list[str], list[int], list[int], list[bool]]:
+def _stage(
+    generator: RowenGenerator, messages: Sequence[Messages], stage: str, do_sample: bool = False
+) -> tuple[list[str], list[int], list[int], list[bool]]:
     return generator.batch(messages, do_sample=do_sample, max_new_tokens=MAX_NEW_TOKENS[stage])
 
 
@@ -178,16 +183,34 @@ def rowen_batch(generator: RowenGenerator, questions: Sequence[str]) -> list[dic
     for i in range(len(questions)):
         rows = slice(i * K, (i + 1) * K)
         values = verdict_values(verdicts[rows])
-        records.append({
-            "paraphrases": list(paras[i]), "zh_paraphrases": list(zh_paras[i]), "en_answers": en[rows],
-            "zh_answers": zh[rows], "judgements": values, "z_cl": float(np.mean(values)),
-            "paraphrase_raw": para_raw[i], "translation_raw": trans_raw[i], "judge_raw": verdicts[rows],
-            "n_para_fallback": para_fb[i], "n_zh_fallback": zh_fb[i],
-            "tokens": {"para_in": p_in[i], "para_out": p_out[i], "trans_in": t_in[i], "trans_out": t_out[i],
-                       "en_in": e_in[rows], "en_out": e_out[rows], "zh_in": z_in[rows], "zh_out": z_out[rows],
-                       "judge_in": j_in[rows], "judge_out": j_out[rows]},
-            "capped": {"para": p_cap[i], "trans": t_cap[i], "en": e_cap[rows], "zh": z_cap[rows]},
-        })
+        records.append(
+            {
+                "paraphrases": list(paras[i]),
+                "zh_paraphrases": list(zh_paras[i]),
+                "en_answers": en[rows],
+                "zh_answers": zh[rows],
+                "judgements": values,
+                "z_cl": float(np.mean(values)),
+                "paraphrase_raw": para_raw[i],
+                "translation_raw": trans_raw[i],
+                "judge_raw": verdicts[rows],
+                "n_para_fallback": para_fb[i],
+                "n_zh_fallback": zh_fb[i],
+                "tokens": {
+                    "para_in": p_in[i],
+                    "para_out": p_out[i],
+                    "trans_in": t_in[i],
+                    "trans_out": t_out[i],
+                    "en_in": e_in[rows],
+                    "en_out": e_out[rows],
+                    "zh_in": z_in[rows],
+                    "zh_out": z_out[rows],
+                    "judge_in": j_in[rows],
+                    "judge_out": j_out[rows],
+                },
+                "capped": {"para": p_cap[i], "trans": t_cap[i], "en": e_cap[rows], "zh": z_cap[rows]},
+            }
+        )
     return records
 
 
@@ -196,9 +219,12 @@ def measured_overhead(records: Sequence[Mapping[str, Any]]) -> tuple[float, floa
 
     This is the Rowen overhead of Table 15, measured on all 10,000 test questions.
     """
+
     def total(tokens: Mapping[str, Any], side: str) -> int:
         keys = ("para", "trans", "en", "zh", "judge")
         return sum(int(np.sum(tokens[f"{k}_{side}"])) for k in keys)
 
-    return (float(np.mean([total(r["tokens"], "in") for r in records])),
-            float(np.mean([total(r["tokens"], "out") for r in records])))
+    return (
+        float(np.mean([total(r["tokens"], "in") for r in records])),
+        float(np.mean([total(r["tokens"], "out") for r in records])),
+    )

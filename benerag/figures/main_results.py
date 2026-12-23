@@ -16,11 +16,19 @@ from matplotlib.transforms import Bbox
 from benerag.figures.style import F1_DARK, F1_LIGHT, HIGHLIGHT, UTILITY_DARK, UTILITY_LIGHT, use_style
 
 METHODS = ("Always LLM", "Always RAG", "Self-RAG", "SeaKR", "Rowen", "Adaptive-RAG", "SKR", "BeneRAG")
-TICK_LABELS = ("Always LLM", "Always RAG", r"Self-RAG$^{\dagger}$", r"SeaKR$^{\ddagger}$", r"Rowen$^{\ddagger}$",
-               r"Adaptive-RAG$^{\ddagger}$", r"SKR$^{\ddagger}$", r"$\bf{BeneRAG}$")
+TICK_LABELS = (
+    "Always LLM",
+    "Always RAG",
+    r"Self-RAG$^{\dagger}$",
+    r"SeaKR$^{\ddagger}$",
+    r"Rowen$^{\ddagger}$",
+    r"Adaptive-RAG$^{\ddagger}$",
+    r"SKR$^{\ddagger}$",
+    r"$\bf{BeneRAG}$",
+)
 DATASETS = (("squad_v1", "(a) SQuAD"), ("hotpot_qa", "(b) HotpotQA"), ("adversarial_qa", "(c) AdversarialQA"))
-BARS = ((-.19, "f1", F1_LIGHT, F1_DARK), (.19, "u", UTILITY_LIGHT, UTILITY_DARK))
-CROP = Bbox.from_extents(.0899396745555556, -.06081175199592784, 10.760122131, 3.807008242111111)
+BARS = ((-0.19, "f1", F1_LIGHT, F1_DARK), (0.19, "u", UTILITY_LIGHT, UTILITY_DARK))
+CROP = Bbox.from_extents(0.0899396745555556, -0.06081175199592784, 10.760122131, 3.807008242111111)
 MEDIA_WIDTH = 775.9539794921875
 
 
@@ -29,20 +37,35 @@ def dataset_panel(ax, rows: Mapping[str, Mapping], title: str) -> None:
         stats = rows[name]
         proposed = name == "BeneRAG"
         if proposed:
-            ax.axvspan(x - .5, x + .5, color=HIGHLIGHT, zorder=0)
+            ax.axvspan(x - 0.5, x + 0.5, color=HIGHLIGHT, zorder=0)
         for offset, key, light, dark in BARS:
             value, ci = stats[key], stats[key + "_ci"]
-            ax.bar(x + offset, value, width=.38, color=dark if proposed else light,
-                   edgecolor="black" if proposed else "none", linewidth=.8 if proposed else 0, zorder=2)
-            ax.errorbar(x + offset, value, yerr=[[value - ci[0]], [ci[1] - value]], fmt="none", ecolor="black",
-                        elinewidth=1, capsize=2.2, zorder=3)
+            ax.bar(
+                x + offset,
+                value,
+                width=0.38,
+                color=dark if proposed else light,
+                edgecolor="black" if proposed else "none",
+                linewidth=0.8 if proposed else 0,
+                zorder=2,
+            )
+            ax.errorbar(
+                x + offset,
+                value,
+                yerr=[[value - ci[0]], [ci[1] - value]],
+                fmt="none",
+                ecolor="black",
+                elinewidth=1,
+                capsize=2.2,
+                zorder=3,
+            )
     ax.set_xticks(range(len(METHODS)))
     ax.set_xticklabels(TICK_LABELS, fontsize=11, rotation=45, ha="right", rotation_mode="anchor")
     ax.tick_params(axis="x", pad=4)
-    ax.set_ylim(0, .52)
-    ax.set_xlim(-.65, 7.65)
+    ax.set_ylim(0, 0.52)
+    ax.set_xlim(-0.65, 7.65)
     ax.set_title(title, fontsize=13, loc="left")
-    ax.grid(axis="y", alpha=.3)
+    ax.grid(axis="y", alpha=0.3)
     ax.set_axisbelow(True)
     ax.set_ylabel(r"F1 / $U_{\mathrm{call}}$", fontsize=12.5)
     ax.tick_params(axis="y", labelsize=10.5)
@@ -71,9 +94,16 @@ def main_results_figure(data: Mapping, out_path: str | Path) -> Path:
     fig, axes = plt.subplots(1, 3, figsize=(10.8, 4))
     for ax, (ds, title) in zip(axes, DATASETS, strict=True):
         dataset_panel(ax, data["per_dataset"][ds], title)
-    axes[2].legend([Patch(color=F1_DARK), Patch(color=UTILITY_DARK)], ["F1", r"$U_{\mathrm{call}}$"], fontsize=9.2,
-                   loc="upper left", framealpha=.95, columnspacing=.5, handlelength=2.5)
-    fig.subplots_adjust(left=.065, right=.992, bottom=.295, top=.885, wspace=.30)
+    axes[2].legend(
+        [Patch(color=F1_DARK), Patch(color=UTILITY_DARK)],
+        ["F1", r"$U_{\mathrm{call}}$"],
+        fontsize=9.2,
+        loc="upper left",
+        framealpha=0.95,
+        columnspacing=0.5,
+        handlelength=2.5,
+    )
+    fig.subplots_adjust(left=0.065, right=0.992, bottom=0.295, top=0.885, wspace=0.30)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, bbox_inches=CROP, metadata={"Title": "Per-dataset answer quality and utility"})

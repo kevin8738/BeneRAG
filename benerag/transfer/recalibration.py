@@ -41,7 +41,9 @@ def calibration_splits(n: int, n_splits: int = N_SPLITS, seed: int = SPLIT_SEED)
     return [rng.permutation(n) for _ in range(n_splits)]
 
 
-def _grid_curves(llm: np.ndarray, rag: np.ndarray, score: np.ndarray, grid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _grid_curves(
+    llm: np.ndarray, rag: np.ndarray, score: np.ndarray, grid: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     above = score[:, None] > grid[None, :]
     return np.where(above, rag[:, None], llm[:, None]).mean(0), above.mean(0)
 
@@ -58,9 +60,16 @@ def _preservation_tau(f1: np.ndarray, rr: np.ndarray, rag_mean: float, grid: np.
     return float(grid[reaching[rr[reaching] == lowest][0]])
 
 
-def recalibration_rules(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike, splits: Sequence[np.ndarray],
-                        tau: float, n_cal: int = N_CALIBRATION, grid: np.ndarray = UCALL_GRID,
-                        alpha: float = UTILITY_ALPHA) -> pd.DataFrame:
+def recalibration_rules(
+    llm_f1: ArrayLike,
+    rag_f1: ArrayLike,
+    scores: ArrayLike,
+    splits: Sequence[np.ndarray],
+    tau: float,
+    n_cal: int = N_CALIBRATION,
+    grid: np.ndarray = UCALL_GRID,
+    alpha: float = UTILITY_ALPHA,
+) -> pd.DataFrame:
     """Per-split Delta F1 vs Always RAG and RR on the evaluation questions under the frozen, U_call and
     F1-preservation rules (columns split, rule, dF1, RR)."""
     llm, rag, score = (np.asarray(v, dtype=float) for v in (llm_f1, rag_f1, scores))
@@ -84,9 +93,13 @@ def recalibration_rules(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike,
 
 def summarize_rules(rows: pd.DataFrame) -> dict[str, dict[str, float]]:
     """Mean Delta F1 and mean RR over the splits per rule (the cells of Table H.2)."""
-    return {rule: {"dF1_mean": float(group["dF1"].to_numpy(float).mean()),
-                   "RR_mean": float(group["RR"].to_numpy(float).mean())}
-            for rule, group in rows.groupby("rule", sort=True)}
+    return {
+        rule: {
+            "dF1_mean": float(group["dF1"].to_numpy(float).mean()),
+            "RR_mean": float(group["RR"].to_numpy(float).mean()),
+        }
+        for rule, group in rows.groupby("rule", sort=True)
+    }
 
 
 def matched_budget_f1(scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, budget: float = MATCHED_BUDGET) -> float:
@@ -95,10 +108,18 @@ def matched_budget_f1(scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike, b
     return float(np.where(mask, np.asarray(rag_f1, dtype=float), np.asarray(llm_f1, dtype=float)).mean())
 
 
-def calibration_study(router_scores: ArrayLike, question_scores: ArrayLike, llm_f1: ArrayLike, rag_f1: ArrayLike,
-                      tau_source: float, n_cal: int = N_CALIBRATION, n_splits: int = N_SPLITS,
-                      seed: int = SPLIT_SEED, grid: np.ndarray = STUDY_GRID,
-                      alpha: float = UTILITY_ALPHA) -> dict[str, float]:
+def calibration_study(
+    router_scores: ArrayLike,
+    question_scores: ArrayLike,
+    llm_f1: ArrayLike,
+    rag_f1: ArrayLike,
+    tau_source: float,
+    n_cal: int = N_CALIBRATION,
+    n_splits: int = N_SPLITS,
+    seed: int = SPLIT_SEED,
+    grid: np.ndarray = STUDY_GRID,
+    alpha: float = UTILITY_ALPHA,
+) -> dict[str, float]:
     """Table 18: question-only vs observation router at exactly 50% retrieval (panel (a)), and U_call recalibration
     on ``n_cal`` labels (panel (b)).
 
@@ -107,8 +128,15 @@ def calibration_study(router_scores: ArrayLike, question_scores: ArrayLike, llm_
     (Appendix H.2 text).
     """
     f, q, llm, rag = (np.asarray(v, dtype=float) for v in (router_scores, question_scores, llm_f1, rag_f1))
-    out = {"n": len(llm), "n_cal": n_cal, "n_eval": len(llm) - n_cal, "repeats": n_splits, "tau_source": tau_source,
-           "F1@RR50_Q": matched_budget_f1(q, llm, rag), "F1@RR50_F": matched_budget_f1(f, llm, rag)}
+    out = {
+        "n": len(llm),
+        "n_cal": n_cal,
+        "n_eval": len(llm) - n_cal,
+        "repeats": n_splits,
+        "tau_source": tau_source,
+        "F1@RR50_Q": matched_budget_f1(q, llm, rag),
+        "F1@RR50_F": matched_budget_f1(f, llm, rag),
+    }
     columns: dict[str, list[float]] = {k: [] for k in ("f1", "rr", "dF1", "dU", "fix_dF1", "fix_dU")}
     for perm in calibration_splits(len(llm), n_splits, seed):
         cal, ev = perm[:n_cal], perm[n_cal:]

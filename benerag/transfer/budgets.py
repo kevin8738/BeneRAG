@@ -22,8 +22,9 @@ def served_at_budgets(llm_f1: ArrayLike, rag_f1: ArrayLike, scores: ArrayLike) -
     return {b: np.where(mask, rag, llm) for b, mask in exact_budget_masks(scores).items()}
 
 
-def budget_differences(llm_f1: ArrayLike, rag_f1: ArrayLike, scores_a: ArrayLike, scores_b: ArrayLike,
-                       budgets: Sequence[float] = BUDGETS) -> dict[str, np.ndarray]:
+def budget_differences(
+    llm_f1: ArrayLike, rag_f1: ArrayLike, scores_a: ArrayLike, scores_b: ArrayLike, budgets: Sequence[float] = BUDGETS
+) -> dict[str, np.ndarray]:
     """Per-question F1(a) - F1(b) at each of ``budgets``, keyed ``"30%"`` etc.
 
     The masks are always drawn at all three budgets, so a budget reported alone keeps the tie-break draw of the full
@@ -37,5 +38,9 @@ def ci_counts(cells: Iterable[Mapping[str, object]]) -> dict[str, int]:
     """Number of difference cells (``mean``, ``ci95``) with a positive point estimate, a 95% CI above zero and a 95%
     CI below zero."""
     cells = list(cells)
-    return {"point_above_zero": sum(c["mean"] > 0 for c in cells), "ci_above_zero": sum(c["ci95"][0] > 0 for c in cells),
-            "ci_below_zero": sum(c["ci95"][1] < 0 for c in cells), "of": len(cells)}
+    return {
+        "point_above_zero": sum(c["mean"] > 0 for c in cells),
+        "ci_above_zero": sum(c["ci95"][0] > 0 for c in cells),
+        "ci_below_zero": sum(c["ci95"][1] < 0 for c in cells),
+        "of": len(cells),
+    }

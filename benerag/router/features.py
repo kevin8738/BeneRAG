@@ -29,6 +29,5 @@ def answer_features(samples: Sequence[str], confidence: float | None = None) -> 
     return {
         "agreement_rate": float(counts.most_common(1)[0][1] / max(len(normalized), 1)),
         "n_unique_answers": len(set(normalized)),
-        "self_confidence_score": (float(confidence) if confidence is not None and not pd.isna(confidence)
-                                  else 0.0),
+        "self_confidence_score": (float(confidence) if confidence is not None and not pd.isna(confidence) else 0.0),
     }

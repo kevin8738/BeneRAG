@@ -16,8 +16,10 @@ def setup():
     rng = np.random.default_rng(0)
     n = 30
     test = SplitOutcomes([f"q{i}" for i in range(n)], rng.random(n), rng.random(n))
-    policies = {name: {s: policy_at_threshold(name, "retrained", rng.random(n), 0.4, test) for s in SEEDS}
-                for name in ("A", "B")}
+    policies = {
+        name: {s: policy_at_threshold(name, "retrained", rng.random(n), 0.4, test) for s in SEEDS}
+        for name in ("A", "B")
+    }
     return test, policies
 
 

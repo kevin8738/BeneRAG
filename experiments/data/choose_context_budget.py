@@ -38,10 +38,18 @@ def main() -> None:
     val = sc.containment_table(data[data["split"].eq("val")], units, tokenizer)
     chosen, threshold = sc.choose_budget(val)
     test = sc.containment_table(data[data["split"].eq("test")], units, tokenizer, budgets=(chosen, None))
-    write_json(args.out or args.index_dir / sc.BUDGET_FILE, {
-        "model": sc.BUDGET_TOKENIZER, "revision": sc.BUDGET_TOKENIZER_REVISION, "unit": "passage",
-        "budgets": {"val": val, "test": test}, "selection_rule": "smallest budget with val containment >= 99% of none",
-        "val_threshold": threshold, "chosen_budget": chosen})
+    write_json(
+        args.out or args.index_dir / sc.BUDGET_FILE,
+        {
+            "model": sc.BUDGET_TOKENIZER,
+            "revision": sc.BUDGET_TOKENIZER_REVISION,
+            "unit": "passage",
+            "budgets": {"val": val, "test": test},
+            "selection_rule": "smallest budget with val containment >= 99% of none",
+            "val_threshold": threshold,
+            "chosen_budget": chosen,
+        },
+    )
     print(f"chosen budget {chosen}")
 
 

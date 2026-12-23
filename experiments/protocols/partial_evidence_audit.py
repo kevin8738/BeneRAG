@@ -75,8 +75,14 @@ def bounds(args: argparse.Namespace, replayed: pd.DataFrame) -> dict[str, object
     rag_by_qid = answer_scores(read_table(args.answers), read_gold(args.corpus))
     rag = np.array([rag_by_qid[q] for q in qids])
     decisions = router.load("test", test.qids)[hotpot] > tau
-    out = {"router": router.name, "tau": tau, "n": len(qids), "rag_f1": float(rag.mean()),
-           "served_f1": float(np.where(decisions, rag, test.llm[hotpot]).mean()), "rr": float(decisions.mean())}
+    out = {
+        "router": router.name,
+        "tau": tau,
+        "n": len(qids),
+        "rag_f1": float(rag.mean()),
+        "served_f1": float(np.where(decisions, rag, test.llm[hotpot]).mean()),
+        "rr": float(decisions.mean()),
+    }
     for rule in FIX_RULES:
         changed = set(replayed.loc[replayed[f"changed_{rule}"] == 1, "qid"])
         out[rule] = worst_case_gap_bounds(decisions, test.llm[hotpot], rag, np.isin(qids, list(changed)))
@@ -101,12 +107,16 @@ def main() -> None:
     titles = read_titles(args.titles)
     replayed = replay(args, titles)
     partial = read_contexts(args.partial_contexts)
-    containment = {"canonical": title_colon_containment(read_contexts(args.canonical_contexts), titles),
-                   "partial_evidence": title_colon_containment(partial, titles)}
-    result = {"replay": replay_summary(replayed, partial),
-              "containment": {k: {m: v for m, v in c.items() if m != "both_qids"} for k, c in containment.items()},
-              "partial_both_attribution": attribute_both(replayed, containment["partial_evidence"]["both_qids"]),
-              "bounds": bounds(args, replayed)}
+    containment = {
+        "canonical": title_colon_containment(read_contexts(args.canonical_contexts), titles),
+        "partial_evidence": title_colon_containment(partial, titles),
+    }
+    result = {
+        "replay": replay_summary(replayed, partial),
+        "containment": {k: {m: v for m, v in c.items() if m != "both_qids"} for k, c in containment.items()},
+        "partial_both_attribution": attribute_both(replayed, containment["partial_evidence"]["both_qids"]),
+        "bounds": bounds(args, replayed),
+    }
     write_json(f"{args.out_dir}/partial_evidence_audit.json", result)
     print(result)
 

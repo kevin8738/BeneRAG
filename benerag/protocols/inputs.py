@@ -120,16 +120,22 @@ CONTEXT_SOURCES: dict[str, Callable[[RetrievalProtocol, ContextSources], Context
 }
 
 
-def inputs_for_contexts(corpus: pd.DataFrame, contexts: Mapping[str, str], config: str | None = None
-                        ) -> pd.DataFrame:
+def inputs_for_contexts(corpus: pd.DataFrame, contexts: Mapping[str, str], config: str | None = None) -> pd.DataFrame:
     """Input rows of the corpus questions that have a context, in corpus order (key ``<config>:<qid>``)."""
     rows = corpus[corpus["qid"].isin(set(contexts))]
     if len(rows) != len(contexts):
         raise ValueError(f"{len(contexts) - len(rows)} context qids are outside the corpus split")
     qids = rows["qid"].to_numpy()
-    table = pd.DataFrame({"key": qids if config is None else [f"{config}:{q}" for q in qids], "qid": qids,
-                          "question": [str(q) for q in rows["question"]], "context": [contexts[q] for q in qids],
-                          "split": rows["split"].to_numpy(), "dataset": rows["dataset"].to_numpy()})
+    table = pd.DataFrame(
+        {
+            "key": qids if config is None else [f"{config}:{q}" for q in qids],
+            "qid": qids,
+            "question": [str(q) for q in rows["question"]],
+            "context": [contexts[q] for q in qids],
+            "split": rows["split"].to_numpy(),
+            "dataset": rows["dataset"].to_numpy(),
+        }
+    )
     if config is not None:
         table["config"] = config
     return table
@@ -151,17 +157,23 @@ def n_chunks(n_rows: int, chunk_rows: int = CHUNK_ROWS) -> int:
 
 def chunk_rows(inputs: pd.DataFrame, chunk: int, chunk_rows: int = CHUNK_ROWS) -> pd.DataFrame:
     """Rows of one generation chunk (``chunk_rows`` consecutive input rows)."""
-    return inputs.iloc[chunk * chunk_rows:(chunk + 1) * chunk_rows].reset_index(drop=True)
+    return inputs.iloc[chunk * chunk_rows : (chunk + 1) * chunk_rows].reset_index(drop=True)
 
 
 def write_inputs(path: str | Path, inputs: pd.DataFrame, protocol: RetrievalProtocol) -> Path:
     """Write the input table and a manifest (row counts, chunking, context lengths, input hash)."""
     path = write_table(path, inputs)
-    manifest = {"protocol": protocol.name, "description": protocol.description, "n": len(inputs),
-                "chunk_rows": CHUNK_ROWS, "n_chunks": n_chunks(len(inputs)),
-                "splits": inputs["split"].value_counts().to_dict(),
-                "datasets": inputs["dataset"].value_counts().to_dict(),
-                "context_chars": inputs["context"].str.len().describe().round(1).to_dict(),
-                "empty_contexts": int((inputs["context"] == "").sum()), "inputs_sha256": sha256_file(path)}
+    manifest = {
+        "protocol": protocol.name,
+        "description": protocol.description,
+        "n": len(inputs),
+        "chunk_rows": CHUNK_ROWS,
+        "n_chunks": n_chunks(len(inputs)),
+        "splits": inputs["split"].value_counts().to_dict(),
+        "datasets": inputs["dataset"].value_counts().to_dict(),
+        "context_chars": inputs["context"].str.len().describe().round(1).to_dict(),
+        "empty_contexts": int((inputs["context"] == "").sum()),
+        "inputs_sha256": sha256_file(path),
+    }
     write_json(Path(path).with_name("inputs_manifest.json"), manifest)
     return path

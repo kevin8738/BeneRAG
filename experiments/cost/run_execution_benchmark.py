@@ -55,6 +55,7 @@ def load_questions(inputs: Path, pool: str) -> tuple[list[tuple[str, str]], list
 
     def role(name: str) -> list[dict]:
         return sorted((r for r in rows if r["role"] == name), key=lambda r: r["index"])
+
     return [(r["qid"], r["question"]) for r in role("measured")], [r["question"] for r in role("warmup")]
 
 
@@ -85,41 +86,72 @@ def load_system(args: argparse.Namespace, methods: list[str]) -> ExecutionSystem
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(generator.GENERATOR_NAME, revision=generator.GENERATOR_REVISION,
-                                              use_fast=True)
+    tokenizer = AutoTokenizer.from_pretrained(
+        generator.GENERATOR_NAME, revision=generator.GENERATOR_REVISION, use_fast=True
+    )
     if tokenizer.pad_token != generator.PAD_TOKEN:
         raise SystemExit(f"unexpected pad token {tokenizer.pad_token!r}")
     tokenizer.padding_side = "left"
-    model = AutoModelForCausalLM.from_pretrained(generator.GENERATOR_NAME, revision=generator.GENERATOR_REVISION,
-                                                 dtype=torch.float16).to(args.device).eval()
-    retrieval = RetrievalBranch(SharedRetriever.load(args.corpus), load_passages(args.corpus),
-                                AutoTokenizer.from_pretrained(generator.PACK_TOKENIZER_NAME,
-                                                              revision=generator.PACK_TOKENIZER_REVISION, use_fast=True),
-                                context_budget(args.corpus))
-    routers = build_routers(methods, read_json(args.inputs / "operating_points.json"),
-                            read_json(args.inputs / "methods_config.json"), args.device)
+    model = (
+        AutoModelForCausalLM.from_pretrained(
+            generator.GENERATOR_NAME, revision=generator.GENERATOR_REVISION, dtype=torch.float16
+        )
+        .to(args.device)
+        .eval()
+    )
+    retrieval = RetrievalBranch(
+        SharedRetriever.load(args.corpus),
+        load_passages(args.corpus),
+        AutoTokenizer.from_pretrained(
+            generator.PACK_TOKENIZER_NAME, revision=generator.PACK_TOKENIZER_REVISION, use_fast=True
+        ),
+        context_budget(args.corpus),
+    )
+    routers = build_routers(
+        methods,
+        read_json(args.inputs / "operating_points.json"),
+        read_json(args.inputs / "methods_config.json"),
+        args.device,
+    )
     return ExecutionSystem(model, tokenizer, args.device, retrieval, routers)
 
 
-def run_settings(args: argparse.Namespace, run_id: str, methods: list[str], system: ExecutionSystem,
-                 n_measured: int, n_warmup: int) -> dict:
+def run_settings(
+    args: argparse.Namespace, run_id: str, methods: list[str], system: ExecutionSystem, n_measured: int, n_warmup: int
+) -> dict:
     import torch
     import transformers
 
     cuda = args.device.startswith("cuda")
-    return {"run_id": run_id, "rep": args.rep, "pool": args.pool, "methods": methods, "n_questions": n_measured,
-            "warmup_questions": n_warmup, "generator": generator.GENERATOR_NAME,
-            "revision": generator.GENERATOR_REVISION, "dtype": "float16", "device": args.device,
-            "device_name": torch.cuda.get_device_name(args.device) if cuda else "cpu",
-            "context_budget_tokens": system.retrieval.budget, "context_pack_tokenizer": generator.PACK_TOKENIZER_NAME,
-            "seakr_layer_index": system.routers.seakr_layer, "seakr_delta": system.routers.seakr_delta,
-            "eos_ids": system.eos_ids, "pad_id": system.pad_id,
-            "generate_kwargs": {k: v.generate_kwargs(system.pad_id, system.eos_ids)
-                                for k, v in generator.CALLS.items()},
-            "inputs_sha256": {name: sha256_file(args.inputs / name) for name in
-                              ("questions.jsonl", "operating_points.json", "methods_config.json")},
-            "python": platform.python_version(), "platform": platform.platform(), "torch": torch.__version__,
-            "transformers": transformers.__version__, "cuda_runtime": torch.version.cuda}
+    return {
+        "run_id": run_id,
+        "rep": args.rep,
+        "pool": args.pool,
+        "methods": methods,
+        "n_questions": n_measured,
+        "warmup_questions": n_warmup,
+        "generator": generator.GENERATOR_NAME,
+        "revision": generator.GENERATOR_REVISION,
+        "dtype": "float16",
+        "device": args.device,
+        "device_name": torch.cuda.get_device_name(args.device) if cuda else "cpu",
+        "context_budget_tokens": system.retrieval.budget,
+        "context_pack_tokenizer": generator.PACK_TOKENIZER_NAME,
+        "seakr_layer_index": system.routers.seakr_layer,
+        "seakr_delta": system.routers.seakr_delta,
+        "eos_ids": system.eos_ids,
+        "pad_id": system.pad_id,
+        "generate_kwargs": {k: v.generate_kwargs(system.pad_id, system.eos_ids) for k, v in generator.CALLS.items()},
+        "inputs_sha256": {
+            name: sha256_file(args.inputs / name)
+            for name in ("questions.jsonl", "operating_points.json", "methods_config.json")
+        },
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "torch": torch.__version__,
+        "transformers": transformers.__version__,
+        "cuda_runtime": torch.version.cuda,
+    }
 
 
 def main() -> None:
@@ -128,14 +160,21 @@ def main() -> None:
     if args.only:
         methods = [m for m in methods if m in args.only.split(",")]
     measured, warmup = load_questions(args.inputs, args.pool)
-    measured = measured if args.limit is None else measured[:args.limit]
-    warmup = warmup[:args.warmup]
+    measured = measured if args.limit is None else measured[: args.limit]
+    warmup = warmup[: args.warmup]
     run_id = f"rep{args.rep}" + (f"_{args.tag}" if args.tag else "")
     out_dir = args.runs / run_id
     system = load_system(args, methods)
     write_json(out_dir / "settings.json", run_settings(args, run_id, methods, system, len(measured), len(warmup)))
-    benchmark.run_benchmark(system, PIPELINES, methods, measured, warmup, out_dir / "e2e.jsonl",
-                            benchmark.RunMeta(run_id, args.rep, args.pool))
+    benchmark.run_benchmark(
+        system,
+        PIPELINES,
+        methods,
+        measured,
+        warmup,
+        out_dir / "e2e.jsonl",
+        benchmark.RunMeta(run_id, args.rep, args.pool),
+    )
     print(f"[{run_id}] done")
 
 

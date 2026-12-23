@@ -28,7 +28,7 @@ def chunk_answers(parts_dir: Path, chunk: int, expected_keys: set[str]) -> list[
     if len(markers) != 1:
         raise ValueError(f"chunk {chunk}: {len(markers)} done markers (need exactly one)")
     marker = read_json(markers[0])
-    records = list(iter_jsonl(checked_part(parts_dir,marker)))
+    records = list(iter_jsonl(checked_part(parts_dir, marker)))
     keys = [r["key"] for r in records]
     if len(keys) != len(set(keys)) or set(keys) != expected_keys:
         raise ValueError(f"chunk {chunk}: incomplete or duplicate answers")
@@ -57,16 +57,16 @@ def score_answers(answers: list[str], qids: list[str], gold_answers: Mapping[str
     return csv_roundtrip_floats(f1)
 
 
-def answer_scores(answers: pd.DataFrame, gold_answers: Mapping[str, object], config: str | None = None
-                  ) -> dict[str, float]:
+def answer_scores(
+    answers: pd.DataFrame, gold_answers: Mapping[str, object], config: str | None = None
+) -> dict[str, float]:
     """``qid -> rag F1`` of the merged answers (of one configuration when the protocol has several)."""
     rows = answers if config is None else answers[answers["config"] == config]
     f1 = score_answers(rows["answer"].tolist(), rows["qid"].tolist(), gold_answers)
     return dict(zip(rows["qid"], f1, strict=True))
 
 
-def protocol_frame(base_frame: pd.DataFrame, answers: pd.DataFrame, gold_answers: Mapping[str, object]
-                   ) -> pd.DataFrame:
+def protocol_frame(base_frame: pd.DataFrame, answers: pd.DataFrame, gold_answers: Mapping[str, object]) -> pd.DataFrame:
     """Canonical frame rows with protocol answers, retrieval branch rescored, column dtypes kept."""
     keep = base_frame[base_frame["qid"].isin(set(answers["qid"]))].reset_index(drop=True)
     if len(keep) != len(answers):
